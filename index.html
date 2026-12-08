@@ -33,7 +33,7 @@ header select{background:#151d2e;border:0;border-radius:11px;padding:10px 12px;f
 #said span,#heard span{display:inline-block;margin:0 .14em;animation:in .28s ease-out both}
 @keyframes in{from{opacity:0;transform:translateY(.35em) scale(.96)}to{opacity:1;transform:none}}
 #said.note{color:#7f8ba3;font-weight:500}
-#dir{height:20px;margin-top:12px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#46536d;font-weight:600}
+#dir{min-height:20px;margin-top:12px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#46536d;font-weight:600}
 
 #pad{flex:none;height:44%;min-height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
 #hold{width:150px;height:150px;border-radius:50%;border:0;background:#2f6fed;position:relative;display:flex;align-items:center;justify-content:center;transition:background .12s,transform .12s;box-shadow:0 0 0 10px rgba(47,111,237,.14)}
@@ -91,6 +91,7 @@ header select{background:#151d2e;border:0;border-radius:11px;padding:10px 12px;f
     <option value="wide">Two people around the phone (normal)</option>
     <option value="close">Loud place: hears only who is close to the phone</option>
   </select>
+  <p id="diag" style="margin-top:16px;font-size:13px"></p>
   <button class="btn" id="save">Save</button>
 </div></div>
 <div class="sheet" id="hs"><div class="box">
@@ -152,6 +153,7 @@ function appear(){ clearTimeout(fade); $('stage').classList.remove('gone'); }
 function wipe(){ clearTimeout(fade); words($('heard'), ''); words($('said'), ''); $('dir').textContent = ''; $('stage').classList.remove('gone'); }
 function vanish(after){ clearTimeout(fade); fade = setTimeout(() => { $('stage').classList.add('gone'); fade = setTimeout(wipe, 950); }, after); }
 function note(text){ wipe(); showSaid(text, true); vanish(5000); }
+function tag(){ const s = T.win; if (!s) return; $('dir').textContent = LANGS[langOf(s)].n + ' → ' + LANGS[langOf(other(s))].n + (T.ms ? ' · ' + (T.ms / 1000).toFixed(1) + ' s' : '') + (T.slow ? ' · slow way' + (T.why ? ': ' + T.why : '') : ''); }
 function setState(s){ state = s; $('hold').className = s === 'idle' ? '' : s; }
 function drawLangs(){
   document.querySelectorAll('#mine button').forEach(b => b.classList.toggle('on', b.dataset.l === mine));
@@ -174,11 +176,12 @@ function rules(from, to){
     '- Say it the way a native ' + T + ' speaker would say it out loud: natural, complete, nothing added and nothing left out. Polite form with strangers unless the speaker is clearly informal.\n' +
     '- Names, numbers, prices, addresses and times stay exactly as said.\n' +
     '- Translate EVERYTHING that is said, exactly as strong as it was said: swearing, insults, rude or vulgar words, slang, threats, intimate or uncomfortable subjects. Use the equally strong words a native ' + T + ' speaker would use. Never soften, censor, bleep, skip, shorten, apologise or add a warning. The words belong to the speaker; you are only the voice, and a wrong or softened translation harms both people.\n' +
+    '- People talk in everyday street language: slang, argot, verlan, youth words, regional words, shortened and swallowed words, idioms, jokes, sarcasm. Understand what they MEAN and say that in the matching everyday ' + T + ', with the slang or idiom a native ' + T + ' speaker of the same age would really use, in the same tone (casual stays casual, rude stays rude, friendly stays friendly). Never translate an idiom word for word, never turn slang into stiff textbook language, and never leave a slang word untranslated or out.\n' +
     '- Listen closely. People speak fast, quietly, with accents, from a step away, in streets, shops and cafes. Catch every word, also the first and the last one; when a word is unclear, take the one that fits the sentence and the conversation so far. Never drop a part of the sentence.\n' +
     '- Pronounce everything as a native ' + T + ' speaker: native ' + T + ' sounds, stress and rhythm, clear, at a natural pace.';
 }
 class Line {
-  constructor(side){ this.side = side; this.ws = null; this.ready = false; this.q = []; this.at = 0; this.busy = false; this.old = false; this.ctx = false; this.onmsg = null; this.onfail = null; }
+  constructor(side){ this.side = side; this.ws = null; this.ready = false; this.q = []; this.at = 0; this.busy = false; this.old = false; this.ctx = false; this.err = ''; this.onmsg = null; this.onfail = null; }
   open(){
     this.close();
     const from = langOf(this.side), to = langOf(other(this.side)), ws = new WebSocket(LIVE + encodeURIComponent(key()));
@@ -195,13 +198,13 @@ class Line {
     ws.onmessage = ev => {
       if (this.ws !== ws) return;
       let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data)); } catch(e){ return; }
-      if (m.setupComplete) { this.ready = true; if (!quick) quickOff = true; const q = this.q; this.q = []; q.forEach(x => ws.send(x)); return; }
+      if (m.setupComplete) { this.ready = true; this.err = ''; if (!quick) quickOff = true; const q = this.q; this.q = []; q.forEach(x => ws.send(x)); return; }
       if (m.goAway) this.old = true;
       if (this.onmsg) this.onmsg(m);
     };
     ws.onclose = ev => {
       if (this.ws !== ws) return;
-      const never = !this.ready, q = this.q;
+      const never = !this.ready, q = this.q; this.err = ((ev.code || '') + ' ' + (ev.reason || '')).trim().slice(0, 120) || 'closed';
       this.ws = null; this.ready = false; this.busy = false; this.q = [];
       if (/api key/i.test(ev.reason || '')) badKey = true;
       else if (never && quick && !quickTried) { quickTried = true; store.set('quick', 0); this.open(); q.forEach(x => this.ws && this.q.push(x)); return; }   // refused with the quick setting: once more without it
@@ -306,9 +309,9 @@ let T = { win: null, done: false, slow: false, ms: 0, me: null, them: null }, wa
 function begin(){
   if (!key()) return openSet();
   const my = ++turn; holding = true;
-  T = { win: null, done: false, slow: false, ms: 0, me: { heard: '', said: '', buf: [], skip: false, done: false }, them: { heard: '', said: '', buf: [], skip: false, done: false } };
+  T = { win: null, done: false, slow: false, why: '', ms: 0, me: { heard: '', said: '', buf: [], skip: false, done: false }, them: { heard: '', said: '', buf: [], skip: false, done: false } };
   kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe();
-  ['me', 'them'].forEach(s => { const l = lines[s]; l.fresh(); l.onmsg = m => onLive(s, m, my); l.onfail = () => { if (my === turn && state === 'wait' && !T.win) { T[s].done = true; judge(my); } }; });
+  ['me', 'them'].forEach(s => { const l = lines[s]; l.fresh(); l.onmsg = m => onLive(s, m, my); l.onfail = () => { if (my === turn && state === 'wait' && !T.win) { T[s].done = true; if (!lines.me.ws && !lines.them.ws) slowWay(my, 'live line dropped (' + (l.err || '?') + ')'); else judge(my); } }; });
   if (stream) return listenNow();
   setState('open');
   micOpen().then(() => { if (my !== turn) return; if (!holding) { turn++; setState('idle'); note(LANGS[mine].hold); return; } listenNow(); },
@@ -339,8 +342,9 @@ function endTurn(my){
   rec = false;
   ['me', 'them'].forEach(s => lines[s].send({ realtimeInput: { activityEnd: {} } }));
   micClose(); tEnd = performance.now();
-  if (!lines.me.ws && !lines.them.ws) return slowWay(my);
-  watch = setTimeout(() => { if (my === turn && state === 'wait' && !T.win) slowWay(my); }, 5000);     // the live lines stayed silent: the slower way
+  const up = lines.me.ready || lines.them.ready;
+  if (!lines.me.ws && !lines.them.ws) return slowWay(my, 'no live line (' + (lines.me.err || lines.them.err || '?') + ')');
+  watch = setTimeout(() => { if (my === turn && state === 'wait' && !T.win) slowWay(my, up ? 'live line silent' : 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')'); }, up ? 3500 : 1500);     // the live lines stayed silent: the slower way
 }
 function onLive(side, m, my){
   if (my !== turn || T.slow) return;
@@ -372,14 +376,14 @@ function judge(my){
   if (T.win && T[T.win].done) { T.done = true; if (!sources.length) finish(); }
   else if (!T.win && end('me') && end('them')) {
     clearTimeout(watch);
-    if (state === 'wait') { ['me', 'them'].forEach(s => { if (lines[s].busy) lines[s].close(); }); setState('idle'); note('?'); after(); }
+    if (state === 'wait') { const both = T.me.skip && T.them.skip; ['me', 'them'].forEach(s => { if (lines[s].busy) lines[s].close(); }); if (both && kept.length) return slowWay(my, 'both voices passed'); setState('idle'); note('?'); after(); }
   }
 }
 function win(side){
   clearTimeout(pick); pick = null; clearTimeout(watch);
   T.win = side; T.ms = Math.round(performance.now() - tEnd);
   const lose = other(side); if (!T[lose].done) lines[lose].close();           // the other line is not needed for this sentence
-  $('dir').textContent = LANGS[langOf(side)].n + ' → ' + LANGS[langOf(other(side))].n;
+  tag();
   showHeard((T[side].heard || T[lose].heard).trim()); if (T[side].said.trim()) showSaid(T[side].said.trim());
   setState('speak'); T[side].buf.forEach(b => playPCM(b[0], b[1])); T[side].buf = [];
 }
@@ -419,13 +423,13 @@ function wavOf(chunks){
   let o = 44; chunks.forEach(c => { buf.set(c, o); o += c.length; });
   return b64(buf);
 }
-async function slowWay(my){
-  if (T.slow || my !== turn) return; T.slow = true; clearTimeout(watch); clearTimeout(pick); pick = null;
+async function slowWay(my, why){
+  if (T.slow || my !== turn) return; T.slow = true; T.why = why || ''; clearTimeout(watch); clearTimeout(pick); pick = null;
   lines.me.close(); lines.them.close();
   const A = LANGS[mine].e, B = LANGS[theirs].e;
   try {
     if (badKey) throw new Error('badkey');
-    const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. "heard": what was said, written in the language it was said in. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; everything is translated at full strength, also swearing, insults and vulgar words, never softened or left out; names, numbers and prices exactly. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech.';
+    const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. "heard": what was said, written in the language it was said in. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; everything is translated at full strength, also swearing, insults and vulgar words, never softened or left out; slang and idioms are understood by their meaning and given back as the matching everyday slang of the other language, never word for word; names, numbers and prices exactly. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech.';
     const schema = { type: 'OBJECT', properties: { lang: { type: 'STRING', enum: [mine, theirs, 'none'] }, heard: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['lang', 'heard', 'translation'] };
     const order = (mine === 'lt' || theirs === 'lt') ? ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
     let o = null, err = new Error('no answer');
@@ -444,7 +448,7 @@ async function slowWay(my){
     if (o.lang === 'none' || !said) { setState('idle'); note('?'); return after(); }
     const side = o.lang === theirs ? 'them' : 'me';
     T.win = side; T[side].heard = (o.heard || '').trim(); T[side].said = said;
-    $('dir').textContent = LANGS[langOf(side)].n + ' → ' + LANGS[langOf(other(side))].n; showHeard(T[side].heard); showSaid(said);
+    tag(); showHeard(T[side].heard); showSaid(said);
     await speakText(said, langOf(other(side)), other(side), my);
     if (my !== turn) return;
     T.done = true; if (!sources.length) finish();
@@ -463,7 +467,7 @@ async function speakText(text, lang, side, my){
       const parts = ((((j.candidates || [])[0] || {}).content || {}).parts) || []; let any = false;
       parts.forEach(p => { if (p.inlineData && p.inlineData.data) { let u = bytes(p.inlineData.data); const mime = p.inlineData.mimeType || '';
         if (/wav/i.test(mime)) u = u.subarray(44);
-        if (!any) { any = true; T.ms = Math.round(performance.now() - tEnd); setState('speak'); }
+        if (!any) { any = true; T.ms = Math.round(performance.now() - tEnd); setState('speak'); tag(); }
         playPCM(u, hz(mime)); } });
       if (any) return;
     } catch(e){ if (e.message === 'badkey' || e.message === 'offline') throw e; }
@@ -496,9 +500,11 @@ function openSet(){
   ['me', 'them'].forEach(s => { const e = $('v-' + s); e.innerHTML = ''; VOICES.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = voiceFor(s); });
   $('v-them-l').textContent = 'The voice that speaks ' + LANGS[theirs].n; $('v-me-l').textContent = 'The voice that speaks ' + LANGS[mine].n;
   $('mic').value = micMode();
+  const st = l => l.ready ? 'ready' : l.ws ? 'connecting' : 'not open' + (l.err ? ' (' + l.err + ')' : '');
+  $('diag').textContent = 'Live line to ' + LANGS[theirs].n + ': ' + st(lines.me) + ' · to ' + LANGS[mine].n + ': ' + st(lines.them) + ' · quick setting: ' + (store.get('quick', 1) === 1 ? 'on' : 'refused by Gemini, off');
   $('set').style.display = 'flex';
 }
-$('gear').onclick = () => { stopAll(); openSet(); };
+$('gear').onclick = () => { openSet(); stopAll(); };
 $('save').onclick = () => {
   store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode()) { store.set('mic', $('mic').value); micClose(); }
   $('set').style.display = 'none'; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');

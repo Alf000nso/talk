@@ -58,7 +58,7 @@ body.long #hold svg{width:44px;height:44px}
 #hold.speak{background:linear-gradient(180deg,#4be07a 0%,#1fb24c 100%);box-shadow:0 0 0 12px rgba(48,209,88,.14),0 18px 40px rgba(48,209,88,.32),inset 0 1px 0 rgba(255,255,255,.35)}
 @keyframes spin{to{transform:rotate(360deg)}}
 #hint{color:var(--txt2);font-size:15px;text-align:center;line-height:1.45}
-#why{color:var(--amber);font-size:12px;text-align:center;padding:0 20px;min-height:15px;-webkit-user-select:text;user-select:text}
+#why{display:none;color:var(--amber);font-size:12px;text-align:center;padding:0 20px;min-height:15px;-webkit-user-select:text;user-select:text}
 
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:none;align-items:flex-end;z-index:6}
 .sheet .box{background:var(--card);border-radius:14px 14px 0 0;width:100%;max-height:92%;display:flex;flex-direction:column;animation:up .28s cubic-bezier(.2,.9,.3,1)}
@@ -206,7 +206,7 @@ function drawLangs(){
   Object.keys(LANGS).filter(k => k !== mine).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = LANGS[k].n; s.appendChild(o); });
   if (theirs === mine) theirs = mine === 'fr' ? 'en' : 'fr';
   s.value = theirs; store.set('mine', mine); store.set('theirs', theirs);
-  $('hint').innerHTML = ''; $('hint').append(LANGS[mine].hold, document.createElement('br'), LANGS[theirs].hold);
+  $('hint').textContent = LANGS[mine].hold;
   wipe();
 }
 

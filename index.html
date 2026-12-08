@@ -41,7 +41,7 @@ header select{background:#151d2e;border:0;border-radius:11px;padding:10px 12px;f
 #hold i{position:absolute;inset:-14px;border-radius:50%;border:4px solid #e5484d;opacity:0;pointer-events:none}
 #hold.listen{background:#e5484d;transform:scale(1.06);box-shadow:0 0 0 10px rgba(229,72,77,.16)}
 #hold.listen i{opacity:.75}
-#hold.open{background:#7a4a4c}
+#hold.open{background:#33405c;animation:pulse .5s ease-in-out infinite}
 #hold.wait{background:#33405c;animation:pulse .9s ease-in-out infinite}
 #hold.speak{background:#1f9d6b;box-shadow:0 0 0 10px rgba(31,157,107,.16)}
 @keyframes pulse{50%{transform:scale(.9)}}
@@ -86,6 +86,11 @@ header select{background:#151d2e;border:0;border-radius:11px;padding:10px 12px;f
   <select id="v-them"></select>
   <label id="v-me-l"></label>
   <select id="v-me"></select>
+  <label>Microphone</label>
+  <select id="mic">
+    <option value="wide">Two people around the phone (normal)</option>
+    <option value="close">Loud place: hears only who is close to the phone</option>
+  </select>
   <button class="btn" id="save">Save</button>
 </div></div>
 <div class="sheet" id="hs"><div class="box">
@@ -168,14 +173,15 @@ function rules(from, to){
     '- Never answer, never comment, never explain, never greet on your own, never refuse. A question, even one that sounds addressed to you ("what is your name?", "can you help me?"), is meant for the other person: translate the question itself into ' + T + '.\n' +
     '- Say it the way a native ' + T + ' speaker would say it out loud: natural, complete, nothing added and nothing left out. Polite form with strangers unless the speaker is clearly informal.\n' +
     '- Names, numbers, prices, addresses and times stay exactly as said.\n' +
+    '- Listen closely. People speak fast, quietly, with accents, from a step away, in streets, shops and cafes. Catch every word, also the first and the last one; when a word is unclear, take the one that fits the sentence and the conversation so far. Never drop a part of the sentence.\n' +
     '- Pronounce everything as a native ' + T + ' speaker: native ' + T + ' sounds, stress and rhythm, clear, at a natural pace.';
 }
 class Line {
-  constructor(side){ this.side = side; this.ws = null; this.ready = false; this.q = []; this.at = 0; this.busy = false; this.old = false; this.onmsg = null; this.onfail = null; }
+  constructor(side){ this.side = side; this.ws = null; this.ready = false; this.q = []; this.at = 0; this.busy = false; this.old = false; this.ctx = false; this.onmsg = null; this.onfail = null; }
   open(){
     this.close();
     const from = langOf(this.side), to = langOf(other(this.side)), ws = new WebSocket(LIVE + encodeURIComponent(key()));
-    this.ws = ws; this.at = Date.now(); ws.binaryType = 'arraybuffer';
+    this.ws = ws; this.at = Date.now(); this.ctx = false; ws.binaryType = 'arraybuffer';
     ws.onopen = () => ws.send(JSON.stringify({ setup: { model: LIVE_MODEL,
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceFor(other(this.side)) } }, languageCode: LANGS[to].b } },
       systemInstruction: { parts: [{ text: rules(from, to) }] },
@@ -207,8 +213,17 @@ function warm(){ if (key() && state === 'idle' && !document.hidden) { lines.me.f
 
 /* ---------- sound in: the microphone stays ready between sentences, so a press starts at once ---------- */
 let ctx = null, stream = null, node = null, src = null, rate = 48000, micBusy = null, micIdle = null;
-let kept = [], pre = [], rpos = 0, tListen = 0, tEnd = 0;
-const MAX_LEN = 45, MIN_HOLD = 0.35, MIC_IDLE = 120000;
+let kept = [], pre = [], rpos = 0, tListen = 0, tEnd = 0, rec = false, tailT = null;
+let fir = null, hist = null, env = 0.05, gain = 1;
+const MAX_LEN = 45, MIN_HOLD = 0.35, MIC_IDLE = 600000, TAIL = 280, PRE = 12, TAPS = 33;
+// 'wide' = the plain microphone, hears two people around the phone; 'close' = the phone-call microphone, for loud places, hears mostly the nearest mouth
+const micMode = () => store.get('mic', 'wide');
+function makeFir(){            // keeps only what 16 kHz can carry, so sharp sounds (s, t, f, ch) do not turn into noise
+  const fc = 7200 / rate, M = (TAPS - 1) / 2; fir = new Float32Array(TAPS); let sum = 0;
+  for (let n = 0; n < TAPS; n++) { const k = n - M, w = 0.54 - 0.46 * Math.cos(2 * Math.PI * n / (TAPS - 1)); fir[n] = (k === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * k) / (Math.PI * k)) * w; sum += fir[n]; }
+  for (let n = 0; n < TAPS; n++) fir[n] /= sum;
+  hist = new Float32Array(TAPS); rpos = 0; env = 0.05; gain = 1;
+}
 
 function unlock(){
   if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; ctx = new C(); }
@@ -219,8 +234,8 @@ function micOpen(){
   if (stream) return Promise.resolve();
   if (micBusy) return micBusy;
   session('play-and-record');
-  micBusy = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).then(st => {
-    micBusy = null; stream = st; rate = ctx.sampleRate; rpos = 0; pre = [];
+  micBusy = navigator.mediaDevices.getUserMedia({ audio: micMode() === 'close' ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } : { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } }).then(st => {
+    micBusy = null; stream = st; rate = ctx.sampleRate; pre = []; makeFir();
     src = ctx.createMediaStreamSource(stream);
     node = ctx.createScriptProcessor(2048, 1, 1);
     const mute = ctx.createGain(); mute.gain.value = 0;
@@ -241,15 +256,23 @@ function micRest(){ clearTimeout(micIdle); micIdle = setTimeout(() => { if (stat
 function b64(u8){ let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(bin); }
 function sendAudio(u8){ const m = { realtimeInput: { audio: { data: b64(u8), mimeType: 'audio/pcm;rate=16000' } } }; lines.me.send(m); lines.them.send(m); }
 function onAudio(ev){
-  const x = ev.inputBuffer.getChannelData(0), step = rate / 16000, out = [];
-  for (; rpos < x.length; rpos += step) { const i = Math.floor(rpos), a = x[i], b = x[Math.min(x.length - 1, i + 1)], v = a + (b - a) * (rpos - i); out.push(Math.max(-32768, Math.min(32767, v * 32767))); }
-  rpos -= x.length;
+  const x = ev.inputBuffer.getChannelData(0), n = x.length, step = rate / 16000, out = [];
+  const buf = new Float32Array(TAPS + n); buf.set(hist); buf.set(x, TAPS); hist = buf.slice(n);
+  const at = c => { let y = 0; for (let k = 0; k < TAPS; k++) y += fir[k] * buf[c + 1 + k]; return y; };
+  let peak = 0;
+  for (; rpos < n - 1; rpos += step) {
+    const c = Math.floor(rpos), f = rpos - c; let v = at(c); if (f > 0.01) v += (at(c + 1) - v) * f;
+    const a = Math.abs(v); env = a > env ? a : env * 0.99995;                      // how loud the speech is right now
+    gain += (Math.max(1, Math.min(6, 0.45 / Math.max(env, 0.01))) - gain) * 0.002;    // quiet or far speech is brought up, loud speech left alone
+    v *= gain; if (a * gain > peak) peak = a * gain;
+    out.push(Math.max(-32768, Math.min(32767, v * 32767)));
+  }
+  rpos -= n;
   const u8 = new Uint8Array(new Int16Array(out).buffer);
-  if (state !== 'listen') { pre.push(u8); if (pre.length > 6) pre.shift(); return; }       // the last quarter second before the press is kept
+  if (!rec) { pre.push(u8); if (pre.length > PRE) pre.shift(); return; }                   // the last half second before the press is kept
   kept.push(u8); sendAudio(u8);                                                            // sent while you speak: the answer can start the moment you let go
-  let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i];
-  $('hold').querySelector('i').style.transform = 'scale(' + (1 + Math.min(0.25, Math.sqrt(s / x.length) * 3)) + ')';
-  if (performance.now() / 1000 - tListen >= MAX_LEN) release();
+  $('hold').querySelector('i').style.transform = 'scale(' + (1 + Math.min(0.25, peak * 0.5)) + ')';
+  if (state === 'listen' && performance.now() / 1000 - tListen >= MAX_LEN) release();
 }
 
 /* ---------- sound out ---------- */
@@ -282,14 +305,18 @@ function begin(){
   ['me', 'them'].forEach(s => { const l = lines[s]; l.fresh(); l.onmsg = m => onLive(s, m, my); l.onfail = () => { if (my === turn && state === 'wait' && !T.win) { T[s].done = true; judge(my); } }; });
   if (stream) return listenNow();
   setState('open');
-  micOpen().then(() => { if (my !== turn) return; if (!holding) { turn++; setState('idle'); return; } listenNow(); },
+  micOpen().then(() => { if (my !== turn) return; if (!holding) { turn++; setState('idle'); note(LANGS[mine].hold); return; } listenNow(); },
                  () => { if (my !== turn) return; turn++; setState('idle'); note('The microphone is not allowed. Allow it for this page in Safari settings.'); });
 }
 function listenNow(){
   clearTimeout(micIdle);
-  ['me', 'them'].forEach(s => { lines[s].busy = true; lines[s].send({ realtimeInput: { activityStart: {} } }); });
+  const last = items.slice(-6).map(i => '- (' + LANGS[i.from].e + ') ' + i.heard + '  =  (' + LANGS[i.to].e + ') ' + i.out).join('\n');
+  ['me', 'them'].forEach(s => { const l = lines[s];
+    // a new line is told what was said so far: names and the subject are then heard right
+    if (!l.ctx && last) l.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: 'The conversation so far, only so that you know the subject and the names (do not translate or answer this):\n' + last }] }], turnComplete: false } });
+    l.ctx = true; l.busy = true; l.send({ realtimeInput: { activityStart: {} } }); });
   pre.forEach(u => { kept.push(u); sendAudio(u); }); pre = [];
-  tListen = performance.now() / 1000; setState('listen');
+  tListen = performance.now() / 1000; rec = true; setState('listen');
   try { if (navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(w => { wake = w; w.addEventListener('release', () => { wake = null; }); }, () => {}); } catch(e){}
 }
 function release(){
@@ -297,9 +324,15 @@ function release(){
   if (state === 'open') return;                                   // let go before the microphone was ready: begin() ends it
   if (state !== 'listen') return;
   const my = turn;
-  if (performance.now() / 1000 - tListen < MIN_HOLD) { turn++; lines.me.close(); lines.them.close(); setState('idle'); micRest(); warm(); return note(LANGS[mine].hold); }
+  if (performance.now() / 1000 - tListen < MIN_HOLD) { rec = false; turn++; lines.me.close(); lines.them.close(); setState('idle'); micRest(); warm(); return note(LANGS[mine].hold); }
+  setState('wait');
+  // the microphone listens a quarter second longer: the last word is often still in the air when the finger lifts
+  clearTimeout(tailT); tailT = setTimeout(() => { if (my === turn) endTurn(my); }, TAIL);
+}
+function endTurn(my){
+  rec = false;
   ['me', 'them'].forEach(s => lines[s].send({ realtimeInput: { activityEnd: {} } }));
-  micClose(); tEnd = performance.now(); setState('wait');
+  micClose(); tEnd = performance.now();
   if (!lines.me.ws && !lines.them.ws) return slowWay(my);
   watch = setTimeout(() => { if (my === turn && state === 'wait' && !T.win) slowWay(my); }, 7000);     // the live lines stayed silent: the slower way
 }
@@ -315,7 +348,7 @@ function onLive(side, m, my){
   if (sc.inputTranscription && sc.inputTranscription.text) { L.heard += sc.inputTranscription.text; if (T.win === side || !T.win) showHeard((T[T.win || side].heard || L.heard).trim()); }
   if (sc.outputTranscription && sc.outputTranscription.text && !L.skip) { L.said += sc.outputTranscription.text; if (T.win === side) showSaid(L.said.trim()); }
   ((sc.modelTurn && sc.modelTurn.parts) || []).forEach(p => {
-    if (!p.inlineData || !p.inlineData.data || L.skip || state === 'listen') return;
+    if (!p.inlineData || !p.inlineData.data || L.skip || rec) return;
     const u = bytes(p.inlineData.data), r = hz(p.inlineData.mimeType);
     if (T.win === side) return playPCM(u, r);
     if (!T.win) { L.buf.push([u, r]); judge(my); }
@@ -352,7 +385,7 @@ function finish(){
 }
 function after(){ warm(); if (!document.hidden) micOpen().catch(() => {}); }      // ready for the next press
 function stopAll(){
-  turn++; holding = false; clearTimeout(watch); clearTimeout(pick); pick = null; stopSound();
+  turn++; holding = false; rec = false; clearTimeout(tailT); clearTimeout(watch); clearTimeout(pick); pick = null; stopSound();
   ['me', 'them'].forEach(s => { if (lines[s].busy) lines[s].close(); });
   setState('idle'); wipe();
 }
@@ -456,11 +489,12 @@ function openSet(){
   $('key').value = key();
   ['me', 'them'].forEach(s => { const e = $('v-' + s); e.innerHTML = ''; VOICES.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = voiceFor(s); });
   $('v-them-l').textContent = 'The voice that speaks ' + LANGS[theirs].n; $('v-me-l').textContent = 'The voice that speaks ' + LANGS[mine].n;
+  $('mic').value = micMode();
   $('set').style.display = 'flex';
 }
 $('gear').onclick = () => { stopAll(); openSet(); };
 $('save').onclick = () => {
-  store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value);
+  store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode()) { store.set('mic', $('mic').value); micClose(); }
   $('set').style.display = 'none'; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
 $('hist').onclick = () => {
@@ -473,7 +507,7 @@ $('hist').onclick = () => {
 };
 $('clear').onclick = () => { items = []; store.set('items', items); $('hs').style.display = 'none'; };
 document.querySelectorAll('.sheet').forEach(s => { s.onclick = ev => { if (ev.target === s) s.style.display = 'none'; }; });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state !== 'idle') stopAll(); micClose(); lines.me.close(); lines.them.close(); } else warm(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state !== 'idle') stopAll(); micClose(); lines.me.close(); lines.them.close(); } else { warm(); if (ctx && key()) micOpen().catch(() => {}); } });
 setInterval(warm, 60000);
 
 drawLangs();

@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Talk</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Talk">
+<meta name="theme-color" content="#0d1014">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0d1014;color:#eef1f4;font:17px/1.35 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;overscroll-behavior:none}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,select,input{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:8px;padding:10px 12px}
+.seg{display:flex;background:#1a1f26;border-radius:12px;padding:3px}
+.seg button{border:0;background:none;padding:8px 12px;border-radius:9px;color:#8f99a6}
+.seg button.on{background:#2f6fed;color:#fff}
+.arrow{color:#5d6672;font-size:20px}
+select{background:#1a1f26;border:0;border-radius:12px;padding:11px 12px;appearance:none;-webkit-appearance:none}
+.sp{flex:1}
+.ic{border:0;background:#1a1f26;border-radius:12px;width:44px;height:44px;font-size:20px}
+#log{flex:1;overflow-y:auto;padding:6px 12px 12px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+#empty{margin:auto;text-align:center;color:#5d6672;padding:0 24px}
+.row{background:#161b21;border-radius:16px;padding:12px 14px;max-width:92%}
+.row.me{align-self:flex-end;background:#15233d}
+.row .h{color:#8f99a6;font-size:15px}
+.row .t{font-size:24px;line-height:1.25;margin-top:4px;font-weight:500}
+.row .b{display:flex;gap:16px;margin-top:8px;color:#6d7785;font-size:14px}
+.row .b span{padding:4px 0}
+.tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#5d6672}
+footer{padding:8px 12px 14px;display:flex;flex-direction:column;align-items:center;gap:10px}
+#st{min-height:22px;color:#8f99a6;font-size:15px;text-align:center}
+#st.err{color:#ff7b6b}
+#mic{width:104px;height:104px;border-radius:50%;border:0;background:#2f6fed;font-size:44px;position:relative;transition:background .15s}
+#mic.listen{background:#e5484d}
+#mic.busy{background:#3a424d}
+#mic.speak{background:#1f9d6b}
+#ring{position:absolute;inset:-8px;border-radius:50%;border:3px solid #e5484d;opacity:0;transform:scale(1);pointer-events:none}
+#mic.listen #ring{opacity:.7}
+.bar{display:flex;gap:8px;width:100%;align-items:center}
+#txt{flex:1;background:#1a1f26;border:0;border-radius:12px;padding:12px;min-width:0}
+.pill{border:0;background:#1a1f26;border-radius:12px;padding:12px;color:#8f99a6;white-space:nowrap}
+.pill.on{color:#fff;background:#24456f}
+#big{position:fixed;inset:0;background:#fff;color:#000;display:none;align-items:center;justify-content:center;padding:28px;text-align:center;font-weight:600;line-height:1.15;z-index:5;overflow:auto}
+#set{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;z-index:6}
+#set .box{background:#161b21;border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));width:100%;max-height:92%;overflow:auto}
+#set h2{margin:0 0 6px;font-size:20px}
+#set p{color:#8f99a6;margin:6px 0 12px;font-size:15px}
+#set label{display:block;margin:14px 0 6px;color:#8f99a6;font-size:14px}
+#set input,#set select{width:100%;background:#0d1014;border:1px solid #2a313b;border-radius:12px;padding:12px}
+#set a{color:#6ea8ff}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;background:#2f6fed;color:#fff;margin-top:16px;font-weight:600}
+.btn.q{background:#1a1f26;color:#c3cad3;font-weight:400}
+</style>
+</head>
+<body>
+<header>
+  <div class="seg" id="mine"><button data-l="lt">Lietuvių</button><button data-l="en">English</button></div>
+  <span class="arrow">⇄</span>
+  <select id="theirs"></select>
+  <span class="sp"></span>
+  <button class="ic" id="gear" aria-label="Settings">⚙</button>
+</header>
+<div id="log"><div id="empty">Tap the microphone and speak.<br>Either of you, in either language.</div></div>
+<footer>
+  <div id="st"></div>
+  <button id="mic" aria-label="Speak">🎤<span id="ring"></span></button>
+  <div class="bar">
+    <input id="txt" placeholder="or type here" enterkeyhint="send" autocomplete="off">
+    <button class="pill" id="hf">Hands-free</button>
+  </div>
+</footer>
+<div id="big"></div>
+<div id="set"><div class="box">
+  <h2>Settings</h2>
+  <p id="keyhelp">This page talks to Google Gemini straight from your phone. It needs your Gemini key once. Get it at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. The key stays on this phone only.</p>
+  <label>Gemini key</label>
+  <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
+  <label>Voice</label>
+  <select id="voice">
+    <option value="auto">Fastest: the phone's voice when it has one</option>
+    <option value="gemini">Natural: Gemini's voice always (slower)</option>
+    <option value="off">No voice, text only</option>
+  </select>
+  <label>Translation</label>
+  <select id="qual">
+    <option value="fast">Fast</option>
+    <option value="best">More accurate (slower)</option>
+  </select>
+  <button class="btn" id="save">Save</button>
+  <button class="btn q" id="clear">Clear the conversation</button>
+</div></div>
+<script>
+'use strict';
+const LANGS = {
+  lt:{n:'Lietuvių',e:'Lithuanian',b:'lt-LT'}, en:{n:'English',e:'English',b:'en-GB'}, fr:{n:'Français',e:'French',b:'fr-FR'},
+  es:{n:'Español',e:'Spanish',b:'es-ES'}, it:{n:'Italiano',e:'Italian',b:'it-IT'}, de:{n:'Deutsch',e:'German',b:'de-DE'},
+  pt:{n:'Português',e:'Portuguese',b:'pt-PT'}, nl:{n:'Nederlands',e:'Dutch',b:'nl-NL'}, pl:{n:'Polski',e:'Polish',b:'pl-PL'},
+  lv:{n:'Latviešu',e:'Latvian',b:'lv-LV'}, ru:{n:'Русский',e:'Russian',b:'ru-RU'}, uk:{n:'Українська',e:'Ukrainian',b:'uk-UA'}
+};
+const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try { const v = localStorage.getItem('talk.' + k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem('talk.' + k, JSON.stringify(v)); } catch(e){} }
+};
+let mine = store.get('mine', 'lt'), theirs = store.get('theirs', 'fr');
+let handsFree = store.get('hf', true);
+let items = store.get('items', []);
+let state = 'idle';            // idle | listen | busy | speak
+let turn = 0;                  // goes up on every stop, so late answers are dropped
+
+/* ---------- screen ---------- */
+function status(t, err){ $('st').textContent = t || ''; $('st').className = err ? 'err' : ''; }
+function setState(s){
+  state = s; const m = $('mic'); m.className = s === 'idle' ? '' : s;
+  m.firstChild.nodeValue = s === 'listen' ? '■' : s === 'busy' ? '…' : s === 'speak' ? '🔊' : '🎤';
+  if (s !== 'listen') $('ring').style.transform = 'scale(1)';
+}
+function drawLangs(){
+  document.querySelectorAll('#mine button').forEach(b => b.classList.toggle('on', b.dataset.l === mine));
+  const s = $('theirs'); s.innerHTML = '';
+  Object.keys(LANGS).filter(k => k !== mine).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = LANGS[k].n; s.appendChild(o); });
+  if (theirs === mine) theirs = mine === 'fr' ? 'en' : 'fr';
+  s.value = theirs; store.set('mine', mine); store.set('theirs', theirs);
+}
+function addRow(it){
+  const e = $('empty'); if (e) e.remove();
+  const d = document.createElement('div'); d.className = 'row' + (it.from === mine ? ' me' : '');
+  const tag = document.createElement('div'); tag.className = 'tag'; tag.textContent = (LANGS[it.from] || {}).n + ' → ' + (LANGS[it.to] || {}).n;
+  const h = document.createElement('div'); h.className = 'h'; h.textContent = it.heard;
+  const t = document.createElement('div'); t.className = 't'; t.textContent = it.out;
+  const b = document.createElement('div'); b.className = 'b';
+  const again = document.createElement('span'); again.textContent = '🔊 Say again'; again.onclick = ev => { ev.stopPropagation(); unlock(); stopAll(); sayIt(it.out, it.to, turn); };
+  const show = document.createElement('span'); show.textContent = '⤢ Show big';
+  b.append(again, show); d.append(tag, h, t, b);
+  d.onclick = () => showBig(it.out);
+  $('log').appendChild(d); $('log').scrollTop = 1e9;
+}
+function showBig(text){
+  const b = $('big'); b.textContent = text;
+  b.style.fontSize = text.length < 40 ? '13vw' : text.length < 120 ? '9vw' : text.length < 300 ? '6.5vw' : '5vw';
+  b.style.display = 'flex';
+}
+$('big').onclick = () => { $('big').style.display = 'none'; };
+function drawHF(){ $('hf').classList.toggle('on', handsFree); }
+
+/* ---------- sound in ---------- */
+let ctx = null, stream = null, node = null, src = null, unlocked = false;
+let chunks = [], pre = [], speech = 0, quiet = 0, started = false, floor = 0.004, hot = 0, t0 = 0, lastVoice = 0, rate = 48000;
+const END_QUIET = 1.1, MIN_SPEECH = 0.35, MAX_LEN = 50, IDLE_OFF = 75;
+
+function unlock(){
+  if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; ctx = new C(); }
+  if (ctx.state !== 'running') ctx.resume();
+  if (!unlocked && window.speechSynthesis) { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch(e){} }
+  unlocked = true;
+}
+async function micOpen(){
+  if (stream) return;
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  rate = ctx.sampleRate;
+  src = ctx.createMediaStreamSource(stream);
+  node = ctx.createScriptProcessor(4096, 1, 1);
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  node.onaudioprocess = onAudio;
+  src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+}
+function micClose(){
+  if (node) { node.onaudioprocess = null; try { node.disconnect(); } catch(e){} node = null; }
+  if (src) { try { src.disconnect(); } catch(e){} src = null; }
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+}
+function onAudio(ev){
+  if (state !== 'listen') return;
+  const x = new Float32Array(ev.inputBuffer.getChannelData(0));
+  let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i];
+  const rms = Math.sqrt(s / x.length), dur = x.length / rate, now = performance.now() / 1000;
+  const loud = rms > Math.max(floor * 3.2, 0.012);
+  if (!started) {
+    if (rms < floor) floor = rms; else floor += (rms - floor) * 0.03;      // the room's own noise, learned while nobody talks
+    floor = Math.max(floor, 0.0015);
+    pre.push(x); if (pre.length > 7) pre.shift();
+    hot = loud ? hot + 1 : 0;
+    if (hot >= 2) { started = true; chunks = pre.slice(); pre = []; speech = dur * 2; quiet = 0; lastVoice = now; status('Listening…'); }
+    else if (now - t0 > IDLE_OFF) { stopAll(); status('Stopped listening. Tap to talk.'); }
+  } else {
+    chunks.push(x);
+    if (loud) { speech += dur; quiet = 0; lastVoice = now; } else quiet += dur;
+    const len = chunks.length * dur;
+    if ((quiet >= END_QUIET && speech >= MIN_SPEECH) || len >= MAX_LEN) sendAudio();
+    else if (quiet >= END_QUIET) { started = false; chunks = []; hot = 0; }                 // a click or a cough, not speech
+  }
+  $('ring').style.transform = 'scale(' + (1 + Math.min(0.35, rms * 5)) + ')';
+}
+function wavB64(parts){
+  let n = 0; parts.forEach(p => n += p.length);
+  const step = rate / 16000, outN = Math.floor(n / step), pcm = new Int16Array(outN);
+  const flat = new Float32Array(n); let o = 0; parts.forEach(p => { flat.set(p, o); o += p.length; });
+  let peak = 0.02; for (let i = 0; i < n; i++) { const a = Math.abs(flat[i]); if (a > peak) peak = a; }
+  const gain = Math.min(8, 0.9 / peak);
+  for (let i = 0; i < outN; i++) {
+    const a = Math.floor(i * step), b = Math.min(n, Math.floor((i + 1) * step)); let s = 0;
+    for (let j = a; j < b; j++) s += flat[j];
+    const v = Math.max(-1, Math.min(1, (s / Math.max(1, b - a)) * gain)); pcm[i] = v * 32767;
+  }
+  const buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf);
+  const w = (p, t) => { for (let i = 0; i < t.length; i++) v.setUint8(p + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+  new Int16Array(buf, 44).set(pcm);
+  const u8 = new Uint8Array(buf); let bin = '';
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/* ---------- the flow ---------- */
+let wake = null;
+async function listen(){
+  if (!store.get('key', '')) return openSet(true);
+  unlock();
+  try { await micOpen(); }
+  catch(e){ setState('idle'); return status('The microphone is not allowed. Allow it for this page in Safari settings.', true); }
+  chunks = []; pre = []; started = false; hot = 0; speech = 0; quiet = 0; t0 = performance.now() / 1000;
+  setState('listen'); status('Speak, ' + LANGS[mine].n + ' or ' + LANGS[theirs].n);
+  try { if (navigator.wakeLock && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch(e){}
+}
+function stopAll(){
+  turn++; micClose(); stopVoice(); setState('idle');
+  if (wake) { try { wake.release(); } catch(e){} wake = null; }
+}
+function sendAudio(){
+  const parts = chunks; chunks = []; started = false;
+  micClose();                                   // closed while the answer is made and spoken: full loudness, and it cannot hear itself
+  work({ wav: wavB64(parts) });
+}
+async function work(input){
+  const my = ++turn; setState('busy'); status('Translating…');
+  let r;
+  try { r = await translate(input); }
+  catch(e){
+    if (my !== turn) return;
+    setState('idle');
+    if (e.message === 'badkey') { openSet(true); return status('Gemini did not accept the key.', true); }
+    return status(e.message === 'limit' ? 'Gemini is over its limit for now. Try again in a minute.' : e.message === 'offline' ? 'No internet.' : 'It did not work: ' + e.message, true);
+  }
+  if (my !== turn) return;
+  if (!r || r.lang === 'none' || !r.translation) {
+    if (handsFree && input.wav) return listen();
+    setState('idle'); return status('I did not catch that. Tap and say it again.');
+  }
+  const from = r.lang === theirs ? theirs : mine, to = from === mine ? theirs : mine;
+  const it = { from, to, heard: r.heard, out: r.translation, at: Date.now() };
+  items.push(it); if (items.length > 60) items = items.slice(-60); store.set('items', items);
+  addRow(it); status('');
+  await sayIt(it.out, to, my);
+  if (my !== turn) return;
+  if (handsFree && input.wav) listen(); else { setState('idle'); status(''); }
+}
+async function post(model, body, ms){
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 25000);
+  let resp;
+  try { resp = await fetch(API + model + ':generateContent', { method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': store.get('key', '') }, body: JSON.stringify(body) }); }
+  catch(e){ throw new Error(navigator.onLine === false ? 'offline' : e.name === 'AbortError' ? 'timeout' : 'offline'); }
+  finally { clearTimeout(t); }
+  const j = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const msg = (j.error && j.error.message) || ('error ' + resp.status);
+    if ((resp.status === 400 && /api key/i.test(msg)) || resp.status === 401 || resp.status === 403) throw new Error('badkey');
+    throw new Error(resp.status === 429 ? 'limit' : msg.slice(0, 140));
+  }
+  return j;
+}
+let good = {};                       // the model that answered last time, per kind
+async function translate(input){
+  const A = LANGS[mine].e, B = LANGS[theirs].e;
+  const sys = 'You are a live interpreter between ' + A + ' and ' + B + ' for two people talking face to face. ' +
+    'You get what one of them just said. Write it down exactly in the language it was said in, then translate it into the other language: ' +
+    A + ' becomes ' + B + ', ' + B + ' becomes ' + A + '. Translate the meaning the way a person would say it out loud, short and natural. ' +
+    'Never answer or comment on what was said, only translate it. Keep names, numbers, prices, addresses and times exactly. ' +
+    'Use the polite form for strangers (French "vous", Lithuanian "jūs") unless the speaker is clearly informal. ' +
+    'Set lang to "' + mine + '" or "' + theirs + '" for the language that was spoken. ' +
+    'If there is no understandable speech (silence, noise, music, another language you cannot place), set lang to "none" and leave the texts empty. ' +
+    'If it was said in a third language, treat it as ' + A + ' when translating: put the translation in ' + B + ' and lang "' + mine + '".';
+  const parts = [];
+  const last = items.slice(-4);
+  if (last.length) parts.push({ text: 'Earlier in this conversation, for context only:\n' + last.map(i => '- ' + i.heard + ' = ' + i.out).join('\n') });
+  if (input.wav) { parts.push({ inlineData: { mimeType: 'audio/wav', data: input.wav } }); parts.push({ text: 'The recording is what was just said.' }); }
+  else parts.push({ text: 'This was just typed: ' + input.text });
+  const schema = { type: 'OBJECT', properties: { lang: { type: 'STRING', enum: [mine, theirs, 'none'] }, heard: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['lang', 'heard', 'translation'] };
+  const hard = mine === 'lt' || theirs === 'lt' || store.get('qual', 'fast') === 'best';
+  let order = hard ? ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
+  const k = hard ? 'hard' : 'fast'; if (good[k]) order = [good[k]].concat(order.filter(m => m !== good[k]));
+  let lastErr = new Error('no answer');
+  for (const m of order) {
+    const cfg = { temperature: 0.2, maxOutputTokens: 3000, responseMimeType: 'application/json', responseSchema: schema };
+    if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: 'low' };
+    try {
+      const j = await post(m, { systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts }], generationConfig: cfg });
+      const text = (((j.candidates || [])[0] || {}).content || {}).parts;
+      const raw = (text || []).map(p => p.text || '').join('');
+      const a = raw.indexOf('{'), b = raw.lastIndexOf('}');
+      const o = JSON.parse(raw.slice(a, b + 1));
+      good[k] = m;
+      return { lang: o.lang, heard: (o.heard || '').trim(), translation: (o.translation || '').trim() };
+    } catch(e){ lastErr = e; if (e.message === 'badkey' || e.message === 'offline') throw e; }
+  }
+  throw lastErr;
+}
+
+/* ---------- sound out ---------- */
+let voices = [], playing = null, sayDone = null;
+function loadVoices(){ try { voices = speechSynthesis.getVoices() || []; } catch(e){ voices = []; } }
+if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+function phoneVoice(l){
+  if (!voices.length) loadVoices();
+  const all = voices.filter(v => (v.lang || '').toLowerCase().replace('_', '-').startsWith(l));
+  if (!all.length) return null;
+  const want = LANGS[l].b.toLowerCase(), score = v => (/premium|enhanced|siri/i.test(v.name) ? 4 : 0) + ((v.lang || '').toLowerCase().replace('_', '-') === want ? 2 : 0) + (v.localService ? 1 : 0);
+  return all.sort((a, b) => score(b) - score(a))[0];
+}
+function stopVoice(){
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch(e){}
+  if (playing) { try { playing.onended = null; playing.stop(); } catch(e){} playing = null; }
+  if (sayDone) { const d = sayDone; sayDone = null; d(); }
+}
+async function sayIt(text, l, my){
+  const mode = store.get('voice', 'auto'); if (mode === 'off' || !text) return;
+  const pv = mode === 'auto' ? phoneVoice(l) : null;
+  if (state !== 'idle' || my === turn) setState('speak');
+  if (pv) return sayPhone(text, l, pv);
+  status('Making the voice…');
+  let buf = null;
+  try { buf = await geminiVoice(text, l); } catch(e){}
+  if (my !== turn) return;
+  status('');
+  if (buf) return playBuf(buf);
+  const any = phoneVoice(l); if (any) return sayPhone(text, l, any);
+  status('No voice for ' + LANGS[l].n + ' right now. Read it on the screen.');
+}
+function sayPhone(text, l, v){
+  return new Promise(res => {
+    const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang || LANGS[l].b; u.rate = 0.95;
+    let done = false; const end = () => { if (done) return; done = true; clearTimeout(guard); sayDone = null; res(); };
+    const guard = setTimeout(end, 4000 + text.length * 110);        // the phone sometimes never reports the end
+    u.onend = end; u.onerror = end; sayDone = end;
+    try { speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(e){ end(); }
+  });
+}
+async function geminiVoice(text, l){
+  const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } } } } };
+  const order = l === 'lt' ? ['gemini-3.8-flash-tts'] : ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];   // the quick voice model has no Lithuanian
+  for (const m of order) {
+    try {
+      const j = await post(m, body, 16000);
+      const parts = ((((j.candidates || [])[0] || {}).content || {}).parts) || [];
+      const bins = []; let mime = '';
+      parts.forEach(p => { if (p.inlineData && p.inlineData.data) { mime = p.inlineData.mimeType || mime; const s = atob(p.inlineData.data), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); bins.push(u); } });
+      if (!bins.length) continue;
+      let n = 0; bins.forEach(b => n += b.length); const all = new Uint8Array(n); let o = 0; bins.forEach(b => { all.set(b, o); o += b.length; });
+      if (/wav/i.test(mime)) return await new Promise((ok, no) => ctx.decodeAudioData(all.buffer, ok, no));
+      const hz = +((/rate=(\d+)/.exec(mime) || [])[1] || 24000), dv = new DataView(all.buffer), len = Math.floor(n / 2);
+      const ab = ctx.createBuffer(1, len, hz), ch = ab.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = dv.getInt16(i * 2, true) / 32768;
+      return ab;
+    } catch(e){ if (e.message === 'badkey' || e.message === 'offline') throw e; }
+  }
+  return null;
+}
+function playBuf(buf){
+  return new Promise(res => {
+    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+    const end = () => { if (playing === s) playing = null; sayDone = null; res(); };
+    s.onended = end; sayDone = end; playing = s;
+    if (ctx.state !== 'running') ctx.resume();
+    s.start();
+  });
+}
+
+/* ---------- buttons ---------- */
+$('mic').onclick = () => {
+  unlock();
+  if (state === 'idle') return listen();
+  if (state === 'listen' && started && speech >= 0.2) return sendAudio();     // a second tap sends at once
+  stopAll(); status('');
+};
+$('hf').onclick = () => { handsFree = !handsFree; store.set('hf', handsFree); drawHF(); status(handsFree ? 'Hands-free: it keeps listening after each answer.' : 'One sentence per tap.'); };
+$('mine').onclick = ev => { const l = ev.target.dataset.l; if (!l) return; if (state !== 'idle') stopAll(); mine = l; drawLangs(); };
+$('theirs').onchange = ev => { if (state !== 'idle') stopAll(); theirs = ev.target.value; drawLangs(); };
+$('txt').onkeydown = ev => {
+  if (ev.key !== 'Enter') return; const t = ev.target.value.trim(); if (!t) return;
+  if (!store.get('key', '')) return openSet(true);
+  ev.target.value = ''; ev.target.blur(); unlock(); if (state !== 'idle') stopAll(); work({ text: t });
+};
+function openSet(first){
+  $('key').value = store.get('key', ''); $('voice').value = store.get('voice', 'auto'); $('qual').value = store.get('qual', 'fast');
+  $('set').style.display = 'flex'; if (first) setTimeout(() => $('key').focus(), 50);
+}
+$('gear').onclick = () => { if (state !== 'idle') stopAll(); openSet(false); };
+$('set').onclick = ev => { if (ev.target === $('set')) $('set').style.display = 'none'; };
+$('save').onclick = () => {
+  store.set('key', $('key').value.trim()); store.set('voice', $('voice').value); store.set('qual', $('qual').value);
+  $('set').style.display = 'none'; status(store.get('key', '') ? 'Ready. Tap the microphone.' : 'A Gemini key is needed.', !store.get('key', ''));
+};
+$('clear').onclick = () => { items = []; store.set('items', items); $('log').innerHTML = '<div id="empty">Tap the microphone and speak.<br>Either of you, in either language.</div>'; $('set').style.display = 'none'; };
+document.addEventListener('visibilitychange', () => { if (document.hidden && state !== 'idle') { stopAll(); status('Stopped. Tap to talk.'); } });
+
+drawLangs(); drawHF(); items.forEach(addRow);
+if (!store.get('key', '')) openSet(true);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

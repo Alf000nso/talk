@@ -17,47 +17,55 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:17px/1.3 -apple-system,"SF Pro Text",BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 body{display:flex;flex-direction:column;height:100vh;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:radial-gradient(120% 60% at 50% 100%,#0b1a33 0%,#000 70%)}
 button,select,input{font:inherit;color:inherit}
-header{display:flex;align-items:center;gap:7px;padding:10px 12px}
+header{display:flex;align-items:center;gap:6px;padding:10px 10px}
 .seg{display:flex;background:rgba(118,118,128,.24);border-radius:9px;padding:2px}
-.seg button{border:0;background:none;padding:6px 12px;border-radius:7px;color:var(--txt);font-size:14px;font-weight:500}
+.seg button{border:0;background:none;padding:6px 8px;border-radius:7px;color:var(--txt);font-size:13px;font-weight:500;white-space:nowrap}
 .seg button.on{background:#636366;box-shadow:0 1px 3px rgba(0,0,0,.35);font-weight:600}
-.arrow{color:var(--txt3);font-size:15px}
+.arrow{display:none}
 .pick{position:relative}
-.pick select{background:rgba(118,118,128,.24);border:0;border-radius:9px;padding:8px 28px 8px 12px;font-size:14px;font-weight:600;appearance:none;-webkit-appearance:none}
-.pick:after{content:"";position:absolute;right:11px;top:50%;width:6px;height:6px;border-right:2px solid var(--txt2);border-bottom:2px solid var(--txt2);transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.pick{min-width:0}
+.pick select{background:rgba(118,118,128,.24);border:0;border-radius:9px;padding:8px 24px 8px 10px;font-size:13px;font-weight:600;max-width:100%;appearance:none;-webkit-appearance:none}
+.pick:after{content:"";position:absolute;right:10px;top:50%;width:6px;height:6px;border-right:2px solid var(--txt2);border-bottom:2px solid var(--txt2);transform:translateY(-70%) rotate(45deg);pointer-events:none}
 .sp{flex:1}
-.ic{flex:none;border:0;background:rgba(118,118,128,.24);border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;padding:0}
+.ic{flex:none;border:0;background:rgba(118,118,128,.24);border-radius:50%;width:33px;height:33px;display:flex;align-items:center;justify-content:center;padding:0}
 .ic svg{width:18px;height:18px;stroke:var(--tint);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ic:active,.seg button:active{opacity:.6}
 
-#stage{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px 24px 4px;text-align:center;transition:opacity .9s;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-#stage::-webkit-scrollbar{display:none}
-#stage>:first-child{margin-top:auto}
-#stage.gone{opacity:0}
-#heard{color:var(--txt2);font-size:17px;line-height:1.3;min-height:22px;margin-bottom:12px;flex:none}
-body.long #heard{font-size:15px}
-#said{font-family:-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif;font-weight:700;letter-spacing:-.02em;line-height:1.14;flex:none}
-#said span,#heard span{display:inline-block;margin:0 .13em;animation:in .28s ease-out both}
-@keyframes in{from{opacity:0;transform:translateY(.35em) scale(.96)}to{opacity:1;transform:none}}
+#stage{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:4px 14px 2px}
+.blk{background:rgba(118,118,128,.16);border-radius:18px;padding:10px 16px 12px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#b-heard{flex:0 0 34%}
+#b-said{flex:1 1 0}
+.bl{flex:none;display:flex;justify-content:space-between;align-items:center;height:18px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--txt3);font-weight:600;margin-bottom:4px}
+.bt{flex:1 1 0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;text-align:left;transition:opacity .9s}
+.bt::-webkit-scrollbar{display:none}
+#stage.gone .bt,#stage.gone .bl span{opacity:0}
+.bl span{transition:opacity .9s}
+#heard{color:var(--txt2);font-size:18px;line-height:1.32}
+#said{font-family:-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif;font-weight:700;letter-spacing:-.015em;line-height:1.18}
+#said span,#heard span{display:inline-block;margin-right:.27em;animation:in .25s ease-out both}
+@keyframes in{from{opacity:0}to{opacity:1}}
 #said.note{color:var(--txt2);font-weight:500;letter-spacing:0}
-#dir{flex:none;min-height:18px;margin-top:14px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--txt3);font-weight:600}
 
-#pad{flex:none;height:44%;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;transition:height .3s,min-height .3s}
-body.long #pad{height:30%;min-height:190px}
-body.long #hold{width:116px;height:116px}
-body.long #hold svg{width:44px;height:44px}
-#hold{width:156px;height:156px;border-radius:50%;border:0;position:relative;display:flex;align-items:center;justify-content:center;flex:none;transition:transform .14s cubic-bezier(.3,1.4,.6,1),box-shadow .2s,width .3s,height .3s;
+#pad{flex:none;height:270px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+
+#hold{width:156px;height:156px;border-radius:50%;border:0;position:relative;display:flex;align-items:center;justify-content:center;flex:none;touch-action:none;transition:background-color .15s,box-shadow .2s;
   background:linear-gradient(180deg,#3d9bff 0%,#0a6fe8 100%);box-shadow:0 0 0 12px rgba(10,132,255,.12),0 18px 40px rgba(10,132,255,.35),inset 0 1px 0 rgba(255,255,255,.35)}
 #hold svg{width:58px;height:58px;fill:#fff;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))}
-#hold i{position:absolute;inset:-16px;border-radius:50%;border:3px solid var(--red);opacity:0;pointer-events:none;transition:opacity .15s}
+#hold i{position:absolute;inset:-16px;border-radius:50%;border:3px solid var(--red);opacity:0;pointer-events:none;transition:opacity .15s;will-change:transform}
 #hold b{position:absolute;inset:-9px;border-radius:50%;border:3px solid transparent;border-top-color:#fff;opacity:0;pointer-events:none}
-#hold.listen{transform:scale(1.07);background:linear-gradient(180deg,#ff6b61 0%,#f0322a 100%);box-shadow:0 0 0 12px rgba(255,69,58,.14),0 18px 40px rgba(255,69,58,.4),inset 0 1px 0 rgba(255,255,255,.35)}
+#hold.listen{background:linear-gradient(180deg,#ff6b61 0%,#f0322a 100%);box-shadow:0 0 0 12px rgba(255,69,58,.14),0 18px 40px rgba(255,69,58,.4),inset 0 1px 0 rgba(255,255,255,.35)}
 #hold.listen i{opacity:.8}
-#hold.open,#hold.wait{background:linear-gradient(180deg,#48484a 0%,#2c2c2e 100%);box-shadow:0 0 0 12px rgba(118,118,128,.12),inset 0 1px 0 rgba(255,255,255,.15)}
-#hold.open b,#hold.wait b{opacity:.9;animation:spin .8s linear infinite}
+#hold.wait{background:linear-gradient(180deg,#48484a 0%,#2c2c2e 100%);box-shadow:0 0 0 12px rgba(118,118,128,.12),inset 0 1px 0 rgba(255,255,255,.15)}
+#hold.wait b{opacity:.9;animation:spin .8s linear infinite}
+#hold.open{background:linear-gradient(180deg,#2f7fe0 0%,#0858bd 100%)}
 #hold.speak{background:linear-gradient(180deg,#4be07a 0%,#1fb24c 100%);box-shadow:0 0 0 12px rgba(48,209,88,.14),0 18px 40px rgba(48,209,88,.32),inset 0 1px 0 rgba(255,255,255,.35)}
 @keyframes spin{to{transform:rotate(360deg)}}
-#hint{color:var(--txt2);font-size:15px;text-align:center;line-height:1.45}
+#tbl.on{background:var(--green)}
+#tbl.on svg{stroke:#fff}
+#hold.table{background:linear-gradient(180deg,#39c7b5 0%,#12927f 100%);box-shadow:0 0 0 12px rgba(48,209,188,.14),0 18px 40px rgba(48,209,188,.3),inset 0 1px 0 rgba(255,255,255,.35)}
+#hold.table i{opacity:.55;border-color:#39c7b5;animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.08);opacity:.15}}
+#hint{color:var(--txt2);font-size:15px;text-align:center;line-height:1.45;height:22px}
 #why{display:none;color:var(--amber);font-size:12px;text-align:center;padding:0 20px;min-height:15px;-webkit-user-select:text;user-select:text}
 
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:none;align-items:flex-end;z-index:6}
@@ -88,6 +96,7 @@ body.long #hold svg{width:44px;height:44px}
 .h-row.out{opacity:0;transform:translateX(-40px)}
 .h-row .m{flex:1;min-width:0;-webkit-user-select:text;user-select:text}
 .h-row .a{color:var(--txt2);font-size:14px}
+.h-row .a.p:before{content:"▸ ";color:var(--tint)}
 .h-row .b{font-size:17px;margin-top:2px}
 .h-row .c{color:var(--txt3);font-size:12px;margin-top:3px}
 .h-row .x{flex:none;width:40px;height:40px;border:0;background:none;display:flex;align-items:center;justify-content:center;padding:0}
@@ -101,6 +110,13 @@ body.long #hold svg{width:44px;height:44px}
 .h-row{gap:4px;padding-right:6px}
 .h-row .m{margin-right:6px}
 .none{color:var(--txt2);text-align:center;padding:40px 0}
+#dark{position:fixed;inset:0;background:#000;z-index:9;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:30px;text-align:center;color:#3a3a3c}
+#dk-dot{width:10px;height:10px;border-radius:50%;background:var(--red);opacity:.25;transition:opacity .2s}
+#dk-top{font-size:15px;color:#48484a}
+#dk-a{font-size:14px;color:#3a3a3c;max-height:60px;overflow:hidden;margin-top:14px}
+#dk-b{font-size:17px;color:#636366;max-height:110px;overflow:hidden}
+#dk-n{font-size:13px;margin-top:14px}
+#dk-tip{position:absolute;bottom:calc(26px + env(safe-area-inset-bottom));left:0;right:0;font-size:12px;color:#2c2c2e}
 </style>
 </head>
 <body>
@@ -109,16 +125,30 @@ body.long #hold svg{width:44px;height:44px}
   <span class="arrow">⇄</span>
   <span class="pick"><select id="theirs"></select></span>
   <span class="sp"></span>
+  <button class="ic" id="tbl" aria-label="Table mode"><svg viewBox="0 0 24 24"><path d="M3 9h18M6 9v10M18 9v10M9 5.5a4 4 0 0 1 6 0"/></svg></button>
   <button class="ic" id="hist" aria-label="History"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
   <button class="ic" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button>
 </header>
-<div id="stage"><div id="heard"></div><div id="said"></div><div id="dir"></div></div>
+<div id="stage">
+  <div class="blk" id="b-heard"><div class="bl"><span id="l-heard"></span></div><div class="bt" id="heard"></div></div>
+  <div class="blk" id="b-said"><div class="bl"><span id="l-said"></span><span id="dir"></span></div><div class="bt" id="said"></div></div>
+</div>
 <div id="pad">
   <button id="hold" aria-label="Hold and speak"><svg viewBox="0 0 24 24"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6-3.5a1 1 0 1 1 2 0 8 8 0 0 1-7 7.94V22a1 1 0 1 1-2 0v-2.56a8 8 0 0 1-7-7.94 1 1 0 1 1 2 0 6 6 0 0 0 12 0z"/></svg><i></i><b></b></button>
   <div id="hint"></div>
   <div id="why"></div>
 </div>
 
+<div id="dark"><div id="dk-dot"></div><div id="dk-top"></div><div id="dk-a"></div><div id="dk-b"></div><div id="dk-n"></div><div id="dk-tip">Double tap to stop · keep the phone unlocked</div></div>
+<div class="sheet" id="ms"><div class="box">
+  <div class="bar">Hands-free<button id="ms-done">Cancel</button></div>
+  <div class="body">
+    <div class="grp"><div class="row tap" id="m-table">Table: translate out loud</div></div>
+    <div class="foot">The phone lies between you. It hears when someone starts and stops talking, says the translation, and listens again.</div>
+    <div class="grp" style="margin-top:18px"><div class="row tap" id="m-log">Listen: write everything to the list</div></div>
+    <div class="foot">Silent. Every sentence goes to the list with its translation, the recording and the translation's voice. The screen turns black but has to stay on: lock the phone and listening stops until you open it again.</div>
+  </div>
+</div></div>
 <div class="sheet" id="set"><div class="box">
   <div class="bar">Settings<button id="save">Done</button></div>
   <div class="body">
@@ -129,10 +159,11 @@ body.long #hold svg{width:44px;height:44px}
     <div class="grp">
       <div class="row"><span>Loudness</span><select id="loud"><option value="1">Normal</option><option value="2">Loud</option><option value="3">Very loud</option></select></div>
       <div class="row"><span id="v-me-l">Voice</span><select id="v-me"></select></div>
+      <div class="row"><span>Live line (trial)</span><input type="checkbox" class="sw" id="live"></div>
       <div class="row"><span>Two voices, one per language</span><input type="checkbox" class="sw" id="dual"></div>
       <div class="row"><span id="v-them-l">Second voice</span><select id="v-them"></select></div>
     </div>
-    <div class="foot">Two voices is a trial: it needs two live lines at once and may be slower.</div>
+    <div class="foot">Normally every sentence is written down, checked that it really is in the other language, then spoken. The live line can be quicker when Gemini allows it, but its direction cannot be checked; it is never used with Lithuanian. Two voices needs the live line.</div>
     <div class="cap">Text</div>
     <div class="grp"><div class="row"><span>Full text of both languages</span><input type="checkbox" class="sw" id="full"></div></div>
     <div class="foot">Writes down every word of what was said and of what the voice answered. The first text comes at once; the full text replaces it a moment later.</div>
@@ -145,7 +176,7 @@ body.long #hold svg{width:44px;height:44px}
 </div></div>
 <div class="sheet" id="hs"><div class="box">
   <div class="bar"><button class="l" id="clear">Clear all</button>What was said<button id="hs-done">Done</button></div>
-  <div class="body"><div class="grp" id="hl"></div><div class="none" id="hn">Nothing yet.</div><div class="foot" id="hf">Voices are kept on this phone for 7 days: play or save the ones you want. After a week a voice is deleted by itself; the text stays. A star keeps a sentence and its voice for good, at the top of the list, ready to play anywhere, also without internet.</div></div>
+  <div class="body"><div class="grp" id="hl"></div><div class="none" id="hn">Nothing yet.</div><div class="foot" id="hf">Sound is kept on this phone for 7 days: the translation's voice (▶) and the original recording (tap the grey line). Save sends both. After a week the sound is deleted by itself; the text stays. A star keeps a sentence and its voice for good, at the top of the list, ready to play anywhere, also without internet.</div></div>
 </div></div>
 <script>
 'use strict';
@@ -183,7 +214,7 @@ const langOf = s => s === 'me' ? mine : theirs;
 const voiceFor = s => store.get('v-' + s, s === 'me' ? 'Charon' : 'Kore');   // the voice that speaks TO that side
 
 /* ---------- screen: the words come up as they are said, then go away ---------- */
-let fade = null, stageTurn = -1;
+let fade = null, stageTurn = -1, table = false;
 function words(el, text){
   const w = text.trim() ? text.trim().split(/\s+/) : [];
   if (el._t && text.indexOf(el._t) !== 0) el.innerHTML = '';
@@ -191,27 +222,32 @@ function words(el, text){
   for (let i = 0; i < w.length; i++) { let s = el.children[i]; if (!s) { s = document.createElement('span'); el.appendChild(s); } if (s.textContent !== w[i]) s.textContent = w[i]; }
   el._t = text;
 }
+// TWO BLOCKS that never move: what was said (top) and the translation (bottom). Each keeps its place and size; long text scrolls inside its own block.
 function showSaid(text, isNote){
   const el = $('said'), n = text.length; el.classList.toggle('note', !!isNote);
-  el.style.fontSize = isNote ? '20px' : n < 30 ? '48px' : n < 70 ? '40px' : n < 130 ? '32px' : n < 240 ? '26px' : n < 420 ? '22px' : '19px';
-  words(el, text); roomy(); appear(); bottom();
+  el.style.fontSize = isNote ? '19px' : n < 60 ? '32px' : n < 150 ? '26px' : n < 320 ? '22px' : '19px';
+  words(el, text); appear(); el.scrollTop = el.scrollHeight;
 }
-function showHeard(text){ words($('heard'), text); roomy(); appear(); bottom(); }
-function roomy(){ document.body.classList.toggle('long', (($('said')._t || '').length + ($('heard')._t || '').length) > 170); }
-function bottom(){ const st = $('stage'); st.scrollTop = st.scrollHeight; }
+function showHeard(text){ const el = $('heard'); if (T && T.win) setTimeout(tag, 0); el.style.fontSize = text.length < 220 ? '18px' : '16px'; words(el, text); appear(); el.scrollTop = el.scrollHeight; }
 function appear(){ clearTimeout(fade); $('stage').classList.remove('gone'); }
-function wipe(){ stageTurn = -1; clearTimeout(fade); words($('heard'), ''); words($('said'), ''); $('dir').textContent = ''; $('stage').classList.remove('gone'); document.body.classList.remove('long'); }
+function wipe(){ stageTurn = -1; clearTimeout(fade); words($('heard'), ''); words($('said'), ''); $('dir').textContent = ''; $('l-heard').textContent = ''; $('l-said').textContent = ''; $('stage').classList.remove('gone'); }
 function vanish(after){ clearTimeout(fade); fade = setTimeout(() => { $('stage').classList.add('gone'); fade = setTimeout(wipe, 950); }, after); }
 function note(text){ wipe(); showSaid(text, true); vanish(5000); }
-function tag(){ const s = T.win; if (!s) return; $('why').textContent = T.slow ? 'slow way: ' + (T.why || '?') : ''; $('dir').textContent = (solo ? LANGS[mine].n + ' ⇄ ' + LANGS[theirs].n : LANGS[langOf(s)].n + ' → ' + LANGS[langOf(other(s))].n) + (T.ms ? ' · ' + (T.ms / 1000).toFixed(1) + ' s' : ''); }
-function setState(s){ state = s; $('hold').className = s === 'idle' ? '' : s; }
+function tag(){
+  const s = T.win; if (!s) return;
+  let from = langOf(s), to = langOf(other(s));
+  if (solo && !T.slow) { const g = langIn($('heard')._t || ''); if (g) { from = g; to = g === mine ? theirs : mine; } else from = to = ''; }   // one live line: the direction is read from the text
+  $('l-heard').textContent = from ? LANGS[from].n : ''; $('l-said').textContent = to ? LANGS[to].n : '';
+  $('dir').textContent = T.ms ? (T.ms / 1000).toFixed(1) + ' s' : '';
+}
+function setState(s){ state = s; $('hold').className = s === 'idle' ? (table ? 'table' : '') : s; $('hint').textContent = table ? (s === 'idle' ? 'Table mode: just talk. Tap to stop.' : s === 'listen' ? 'Listening…' : ' ') : 'Hold and speak'; }
 function drawLangs(){
   document.querySelectorAll('#mine button').forEach(b => b.classList.toggle('on', b.dataset.l === mine));
   const s = $('theirs'); s.innerHTML = '';
   Object.keys(LANGS).filter(k => k !== mine).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = LANGS[k].n; s.appendChild(o); });
   if (theirs === mine) theirs = mine === 'fr' ? 'en' : 'fr';
   s.value = theirs; store.set('mine', mine); store.set('theirs', theirs);
-  $('hint').textContent = LANGS[mine].hold;
+  $('hint').textContent = 'Hold and speak';
   wipe();
 }
 
@@ -269,7 +305,6 @@ class Line {
     this.ws = ws; this.q = q0; this.at = Date.now(); this.ctx = false; ws.binaryType = 'arraybuffer';
     const speech = { voiceConfig: { prebuiltVoiceConfig: { voiceName: my >= 3 ? 'Charon' : both ? voiceFor('me') : voiceFor(other(this.side)) } } };
     if (my < 2 && !both) speech.languageCode = LANGS[to].b;
-    else if (my < 2 && (mine === 'lt' || theirs === 'lt')) speech.languageCode = 'lt-LT';
     const gen = { responseModalities: ['AUDIO'], speechConfig: speech };
     const setup = { model: LIVE_MODEL, generationConfig: gen,
       systemInstruction: { parts: [{ text: both ? rulesBoth() : rules(from, to) }] },
@@ -315,6 +350,7 @@ class Line {
   close(){ const w = this.ws; this.ws = null; this.ready = false; this.busy = false; this.old = false; this.q = []; if (w) { try { w.close(); } catch(e){} } }
   fresh(){                                                                  // a new line when there is none, it is mid-answer, or it is older than 8 minutes
     if (solo && solo !== this.side) return;
+    if (noLive()) return;
     if (liveOff) { if (Date.now() - liveOff < 600000) return; liveOff = 0; liveBad = 0; }      // after three failures in a row the live line rests 10 minutes, then is tried again
     if (this.dead && Date.now() - this.dead < 60000) return;
     if (!this.ws || this.busy || this.old || Date.now() - this.at > 480000) this.open();
@@ -324,7 +360,8 @@ class Line {
 const lines = { me: new Line('me'), them: new Line('them') };
 const act = () => solo ? [solo] : ['me', 'them'];
 function goSolo(side){ if (solo) return; log('one line for both ways: ' + side); solo = side; lines[other(side)].close(); if (state === 'idle') lines[side].open(); else lines[side].old = true; }
-function warm(){ if (key() && state === 'idle' && !document.hidden) { lines.me.fresh(); lines.them.fresh(); } }
+const noLive = () => !store.get('live', false) || mine === 'lt' || theirs === 'lt';
+function warm(){ if (key() && state === 'idle' && !document.hidden && !noLive()) { lines.me.fresh(); lines.them.fresh(); } }
 
 /* ---------- sound in: the microphone stays ready between sentences, so a press starts at once ---------- */
 let ctx = null, stream = null, node = null, src = null, rate = 48000, micBusy = null, micIdle = null;
@@ -367,13 +404,86 @@ function micClose(){
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   session('playback');          // closed while the answer is spoken: full loudness on the speaker, and it cannot hear itself
 }
-function micRest(){ clearTimeout(micIdle); micIdle = setTimeout(() => { if (state === 'idle') micClose(); }, MIC_IDLE); }
+function micRest(){ clearTimeout(micIdle); if (logOn) return; micIdle = setTimeout(() => { if (state === 'idle') { if (table) tableOff(); micClose(); } }, table ? TABLE_IDLE : MIC_IDLE); }
+const TABLE_IDLE = 300000, V_END = 0.85, V_MIN = 0.3;
+// LISTEN MODE: the phone lies anywhere and writes everything to the list: what was said, its translation, the recording and the translation's voice.
+// Nothing is said out loud. The screen goes black but must stay on: a web page cannot use the microphone with the phone locked.
+let logOn = false, seg = null, segQuiet = 0, segSpeech = 0, lHot = 0, lFloor = 0.004, logBusy = 0, logQ = [], logN = 0, logLast = null;
+function logStart(){
+  if (!key()) return openSet();
+  unlock(); tableOff(); if (state !== 'idle') stopAll();
+  logOn = true; logN = 0; logLast = null; seg = null; lHot = 0; clearTimeout(micIdle); $('dark').style.display = 'flex'; darkDraw();
+  micOpen().then(() => { clearTimeout(micIdle); darkDraw(); }, () => { logStop(); note('The microphone is not allowed. Allow it for this page in Safari settings.'); });
+  try { if (navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(w => { wake = w; w.addEventListener('release', () => { wake = null; }); }, () => {}); } catch(e){}
+}
+function logStop(){ if (!logOn) return; logOn = false; seg = null; $('dark').style.display = 'none'; micRest(); }
+function darkDraw(){
+  $('dk-dot').style.opacity = seg ? 1 : .25;
+  $('dk-top').textContent = !stream ? 'Tap once to start listening' : navigator.onLine === false ? 'No internet: waiting' : 'Listening';
+  $('dk-n').textContent = logN + (logN === 1 ? ' sentence' : ' sentences') + ' in the list' + (logBusy + logQ.length ? ' · ' + (logBusy + logQ.length) + ' being written' : '');
+  $('dk-a').textContent = logLast ? logLast.heard : ''; $('dk-b').textContent = logLast ? logLast.out : '';
+}
+function logFeed(u8, rms, dur){
+  const loud = rms > Math.max(lFloor * 3.2, 0.014);
+  if (!seg) {
+    if (!loud) { lFloor += (rms - lFloor) * (rms < lFloor ? 0.5 : 0.03); lFloor = Math.max(lFloor, 0.0015); }
+    lHot = loud ? lHot + 1 : 0; pre.push(u8); if (pre.length > PRE) pre.shift();
+    if (lHot >= 4) { seg = { parts: pre.slice(), at: Date.now(), len: 0 }; pre = []; lHot = 0; segSpeech = dur * 4; segQuiet = 0; darkDraw(); }
+    return;
+  }
+  seg.parts.push(u8); seg.len += dur; if (loud) { segSpeech += dur; segQuiet = 0; } else segQuiet += dur;
+  if (segQuiet >= V_END || seg.len >= 30) {                       // a pause ends the sentence; a talker without pauses is cut every half minute
+    const g = seg; seg = null; if (segSpeech >= 0.35) { logQ.push(g); if (logQ.length > 40) logQ.shift(); logPump(); } darkDraw();
+  }
+}
+function logPump(){ while (logBusy < 2 && logQ.length && navigator.onLine !== false) { const g = logQ.shift(); logBusy++; logOne(g).catch(() => {}).then(() => { logBusy--; darkDraw(); logPump(); }); } }
+window.addEventListener('online', () => { logPump(); darkDraw(); });
+async function logOne(g){
+  const r = await written(wavOf(g.parts));
+  if (!r.ok) { if (r.err === 'offline' || r.err === 'limit') { if (!g.again) { g.again = 1; logQ.unshift(g); await new Promise(z => setTimeout(z, 8000)); } } else if (r.err !== 'none') log('listen: ' + r.err); return; }
+  const to = r.lang === mine ? theirs : mine, it = { from: r.lang, to, heard: r.heard, out: r.said, at: g.at, ms: 0, way: 'listen' };
+  addItem(it); keepOrig(it, g.parts); logN++; logLast = it; darkDraw(); if ($('hs').style.display === 'flex') drawHist();
+  const v = await voiceBytes(r.said, to, r.lang === mine ? 'them' : 'me'); if (v) keepSound(it, v);
+}
+// the translation's voice as a file, not played
+async function voiceBytes(text, lang, side){
+  const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: solo ? voiceFor('me') : voiceFor(side) } } } } };
+  for (const m of (lang === 'lt' ? ['gemini-3.8-flash-tts'] : ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'])) { try {
+    const j = await post(m, body, 20000), c = { parts: [], bytes: 0, hz: 24000 };
+    ((((j.candidates || [])[0] || {}).content || {}).parts || []).forEach(p => { if (!p.inlineData || !p.inlineData.data) return; let u = bytes(p.inlineData.data); const mime = p.inlineData.mimeType || ''; if (/wav/i.test(mime)) u = u.subarray(44); c.parts.push(u); c.bytes += u.length; c.hz = hz(mime); });
+    if (c.bytes > 2000) return c;
+  } catch(e){ if (e.message === 'badkey' || e.message === 'offline') return null; } }
+  return null;
+}
+let vHot = 0, vFloor = 0.004, vSpeech = 0, vQuiet = 0;
+function tableOn(){
+  if (!key()) return openSet();
+  unlock(); if (state !== 'idle') stopAll();
+  table = true; $('tbl').classList.add('on'); vHot = 0; setState('idle');
+  micOpen().then(() => { micRest(); }, () => { tableOff(); note('The microphone is not allowed. Allow it for this page in Safari settings.'); });
+  try { if (navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(w => { wake = w; w.addEventListener('release', () => { wake = null; }); }, () => {}); } catch(e){}
+}
+function tableOff(){ if (!table) return; table = false; $('tbl').classList.remove('on'); if (state === 'listen' || state === 'open') stopAll(); else setState(state); }
+// hears the start and the end of speech by its loudness against the room's own noise (learned while nobody talks)
+function vad(rms, dur){
+  const loud = rms > Math.max(vFloor * 3.2, 0.014);
+  if (state === 'idle') {
+    if (!loud) { vFloor += (rms - vFloor) * (rms < vFloor ? 0.5 : 0.03); vFloor = Math.max(vFloor, 0.0015); }
+    vHot = loud ? vHot + 1 : 0;
+    if (vHot >= 4) { vHot = 0; vSpeech = dur * 4; vQuiet = 0; begin(); }                       // about a sixth of a second of voice: a sentence has begun (the half second before it is kept)
+  } else if (state === 'listen' && rec) {
+    if (loud) { vSpeech += dur; vQuiet = 0; } else vQuiet += dur;
+    if (vQuiet >= V_END) { if (vSpeech >= V_MIN) release(); else { turn++; holding = false; rec = false; setState('idle'); micRest(); } }   // (a knock or a cough is dropped)
+  }
+}
 function b64(u8){ let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(bin); }
 function sendAudio(u8){ const m = { realtimeInput: { audio: { data: b64(u8), mimeType: 'audio/pcm;rate=16000' } } }; act().forEach(s => lines[s].send(m)); }
 function onAudio(ev){
   const x = ev.inputBuffer.getChannelData(0), n = x.length, step = rate / 16000, out = [];
   const buf = new Float32Array(TAPS + n); buf.set(hist); buf.set(x, TAPS); hist = buf.slice(n);
   const at = c => { let y = 0; for (let k = 0; k < TAPS; k++) y += fir[k] * buf[c + 1 + k]; return y; };
+  let raw = 0; if (table || logOn) { let q = 0; for (let i = 0; i < n; i++) q += x[i] * x[i]; raw = Math.sqrt(q / n); }
+  if (table) vad(raw, n / rate);
   let peak = 0;
   for (; rpos < n - 1; rpos += step) {
     const c = Math.floor(rpos), f = rpos - c; let v = at(c); if (f > 0.01) v += (at(c + 1) - v) * f;
@@ -384,6 +494,7 @@ function onAudio(ev){
   }
   rpos -= n;
   const u8 = new Uint8Array(new Int16Array(out).buffer);
+  if (logOn) return logFeed(u8, raw, n / rate);
   if (!rec) { if (state === 'wait' || state === 'speak') { pre = []; return; } pre.push(u8); if (pre.length > PRE) pre.shift(); return; }   // (its own voice from the speaker is never kept)                   // the last half second before the press is kept
   kept.push(u8); sendAudio(u8);                                                            // sent while you speak: the answer can start the moment you let go
   $('hold').querySelector('i').style.transform = 'scale(' + (1 + Math.min(0.25, peak * 0.5)) + ')';
@@ -429,25 +540,35 @@ function wavBlob(c){
 function keepSound(it, c){
   dbDo('readwrite', st => st.put(wavBlob(c), it.at)).then(() => { it.au = 1; trimSound(); }).catch(() => {});
 }
-function trimSound(){                                   // voices are kept for a week (and never more than 400 of them); older ones are deleted, the text stays
-  const have = items.filter(i => i.au && !i.star), lim = Date.now() - KEEP_DAYS * 864e5, extra = Math.max(0, have.length - KEEP_MAX), old = have.filter((i, n) => n < extra || i.at < lim);
-  old.forEach(i => { delete i.au; dropSound(i.at); });
+function keepOrig(it, chunks){                         // the recording of what was really said (16 kHz)
+  let n = 0; chunks.forEach(c => n += c.length); if (n < 4000) return;
+  dbDo('readwrite', st => st.put(wavBlob({ parts: chunks.slice(), bytes: n, hz: 16000 }), 'o' + it.at)).then(() => { it.or = 1; store.set('items', items); }).catch(() => {});
+}
+function addItem(it){
+  items.push(it); items.sort((a, b) => a.at - b.at);
+  if (items.length > 600) { const drop = items.filter(i => !i.star).slice(0, items.length - 600); drop.forEach(i => dropSound(i.at)); items = items.filter(i => drop.indexOf(i) < 0); }
   store.set('items', items);
-  dbDo('readonly', st => st.getAllKeys()).then(keys => { const ok = new Set(items.filter(i => i.au).map(i => i.at)); (keys || []).forEach(k => { if (!ok.has(k)) dropSound(k); }); }).catch(() => {});
 }
-function dropSound(at){ dbDo('readwrite', st => st.delete(at)).catch(() => {}); }
-function getSound(i){ return dbDo('readonly', st => st.get(i.at)); }
+function trimSound(){                                   // sound is kept for a week (and never for more than 400 sentences); older sound is deleted, the text stays
+  const have = items.filter(i => (i.au || i.or) && !i.star), lim = Date.now() - KEEP_DAYS * 864e5, extra = Math.max(0, have.length - KEEP_MAX), old = have.filter((i, n) => n < extra || i.at < lim);
+  old.forEach(i => { delete i.au; delete i.or; dropSound(i.at); });
+  store.set('items', items);
+  dbDo('readonly', st => st.getAllKeys()).then(keys => { const ok = new Set(); items.forEach(i => { if (i.au) ok.add(i.at); if (i.or) ok.add('o' + i.at); }); (keys || []).forEach(k => { if (!ok.has(k)) dbDo('readwrite', st => st.delete(k)).catch(() => {}); }); }).catch(() => {});
+}
+function dropSound(at){ dbDo('readwrite', st => { st.delete(at); return st.delete('o' + at); }).catch(() => {}); }
+function getSound(i, orig){ return dbDo('readonly', st => st.get(orig ? 'o' + i.at : i.at)); }
 let listAudio = null;
-function playSaved(i){
-  getSound(i).then(b => { if (!b) return; if (listAudio) { listAudio.pause(); } listAudio = new Audio(URL.createObjectURL(b)); listAudio.play().catch(() => {}); });
+function playSaved(i, orig){
+  getSound(i, orig).then(b => { if (!b) return; if (listAudio) { listAudio.pause(); } listAudio = new Audio(URL.createObjectURL(b)); listAudio.play().catch(() => {}); });
 }
-function saveSound(i){
-  getSound(i).then(b => { if (!b) return;
+function saveSound(i){                                    // both files: the translation's voice and the original recording
+  Promise.all([i.au ? getSound(i) : null, i.or ? getSound(i, true) : null]).then(bl => {
     const t = new Date(i.at), p2 = n => String(n).padStart(2, '0'), words = i.out.replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).slice(0, 5).join('-').slice(0, 40) || 'voice';
-    const name = 'talk-' + t.getFullYear() + p2(t.getMonth() + 1) + p2(t.getDate()) + '-' + p2(t.getHours()) + p2(t.getMinutes()) + '-' + words + '.wav';
-    const f = new File([b], name, { type: 'audio/wav' });
-    if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f] }).catch(() => {});     // iPhone: the share sheet (Save to Files, AirDrop, Messages...)
-    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    const base = 'talk-' + t.getFullYear() + p2(t.getMonth() + 1) + p2(t.getDate()) + '-' + p2(t.getHours()) + p2(t.getMinutes()) + p2(t.getSeconds()) + '-';
+    const files = []; if (bl[0]) files.push(new File([bl[0]], base + words + '.wav', { type: 'audio/wav' })); if (bl[1]) files.push(new File([bl[1]], base + 'original.wav', { type: 'audio/wav' }));
+    if (!files.length) return;
+    if (navigator.canShare && navigator.canShare({ files })) return navigator.share({ files, text: i.heard + '\n' + i.out }).catch(() => {});     // iPhone: the share sheet (Save to Files, AirDrop, Messages...)
+    files.forEach((f, k) => setTimeout(() => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }, k * 400));
   }).catch(() => {});
 }
 
@@ -456,6 +577,7 @@ function saveSound(i){
 let T = { win: null, done: false, slow: false, ms: 0, me: null, them: null }, watch = null, pick = null, wake = null, holding = false;
 function begin(){
   if (!key()) return openSet();
+  if (navigator.onLine === false) { holding = false; if (table) tableOff(); return note('No internet. Your starred sentences still play: open the list.'); }
   const my = ++turn; holding = true;
   T = { win: null, done: false, slow: false, noLive: false, why: '', ms: 0, me: { heard: '', said: '', buf: [], skip: false, done: false }, them: { heard: '', said: '', buf: [], skip: false, done: false } };
   kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe(); capt = { parts: [], bytes: 0, hz: 24000 }; stageTurn = my; X = { my, heard: '', said: '', item: null, r: null };
@@ -493,8 +615,8 @@ function endTurn(my){
   micClose();
   tEnd = performance.now(); log('let go: ' + act().map(s => s + (lines[s].ready ? ' ready' : lines[s].ws ? ' connecting' : ' closed')).join(', ') + (liveOff ? ' (live line resting)' : ''));
   const any = act().some(s => lines[s].ws), up = act().some(s => lines[s].ready), x = X;
-  const why0 = !any ? (liveOff ? 'live line resting after failing' : 'no live line (' + (lines.me.err || lines.them.err || '?') + ')') : !up ? 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')' : '';
-  written().then(r => {
+  const why0 = noLive() ? 'checked written way' : !any ? (liveOff ? 'live line resting after failing' : 'no live line (' + (lines.me.err || lines.them.err || '?') + ')') : !up ? 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')' : '';
+  written(wavOf(kept)).then(r => {
     x.r = r; log('written translation ' + (r.ok ? 'ready' : 'failed: ' + r.err) + ' after ' + Math.round(performance.now() - tEnd) + ' ms');
     if (x.my !== turn) return;
     if (T.win && !T.slow) { if (r.ok && r.heard) { x.heard = r.heard; applyX(x); } return; }      // the live line already speaks: only the full text of what was said is taken
@@ -511,6 +633,7 @@ function endTurn(my){
 function fail(my, err){
   if (my !== turn) return;
   act().forEach(s => { if (lines[s].busy) lines[s].close(); }); setState('idle'); after();
+  if (table && err === 'none') return;
   note(err === 'badkey' ? 'Gemini did not accept the key. Check it in settings.' : err === 'limit' ? 'Gemini is over its limit for now. Try again in a minute.' : err === 'offline' ? 'No internet.' : err === 'none' ? '?' : 'It did not work: ' + err);
 }
 function onLive(side, m, my){
@@ -559,14 +682,14 @@ function finish(){
   const s = T.win; if (s) { const o = T[s].said.trim(), h = X.heard || (T[s].heard || T[other(s)].heard).trim();
     const snd = capt && capt.bytes > 2000 ? capt : null; capt = null;
     if (o || snd) { const it = { from: langOf(s), to: langOf(other(s)), heard: h, out: o || '(voice only)', at: Date.now(), ms: T.ms, way: T.slow ? 'slow' : 'live', why: T.why };
-      items.push(it); if (items.length > 600) { const drop = items.filter(i => !i.star).slice(0, items.length - 600); drop.forEach(i => { if (i.au) dropSound(i.at); }); items = items.filter(i => drop.indexOf(i) < 0); } store.set('items', items); X.item = it; if (snd) keepSound(it, snd);
+      addItem(it); keepOrig(it, kept); X.item = it; if (snd) keepSound(it, snd);
       // what the voice really said, written down in full
       if (snd && fullText() && !T.slow) { const x = X; exact(wavB(snd.parts, snd.bytes, snd.hz)).then(t => { if (!t) return; x.said = t; applyX(x); }); } } }
   setState('idle'); vanish((T.slow ? 12000 : 6000) + Math.min(20000, ((T.win && T[T.win].said) || '').length * 45)); after();
 }
-function after(){ warm(); if (!document.hidden && !stream) setTimeout(() => { if (state === 'idle' && !document.hidden) micOpen().catch(() => {}); }, 600); }   // (after the last sound is really out of the speaker)      // ready for the next press
+function after(){ warm(); if (!document.hidden && !stream) setTimeout(() => { if (state === 'idle' && !document.hidden) micOpen().then(() => { vHot = 0; }).catch(() => {}); }, table ? 450 : 600); }   // (after the last sound is really out of the speaker)      // ready for the next press
 function stopAll(){
-  turn++; holding = false; rec = false; clearTimeout(tailT); clearTimeout(watch); clearTimeout(pick); pick = null; stopSound();
+  turn++; holding = false; rec = false; if (typeof finger !== 'undefined') finger = null; clearTimeout(tailT); clearTimeout(watch); clearTimeout(pick); pick = null; stopSound();
   ['me', 'them'].forEach(s => { if (lines[s].busy) lines[s].close(); });
   setState('idle'); wipe();
 }
@@ -626,13 +749,37 @@ function wavOf(chunks){
 }
 // THE WRITTEN WAY: the recording goes to a quick model that writes down what was said and its translation; a voice model then says it,
 // and its sound is played while it is still arriving. It runs for every sentence next to the live line, so nothing ever waits for a line that is not there.
-async function written(){
+// WHICH LANGUAGE A TEXT IS IN, by its letters and its most common words (null when it cannot be told)
+const MARK = {
+  lt: [/[ąčęėįšųūž]/g, ' ir yra aš tu jis ji mes jūs kaip kur kas ne taip labas ačiū kiek prašau man mano tavo tai kad su iš ar čia noriu galiu gerai dabar labai bet nes tik dar jau kur kada kodėl ką nu reikia galima turiu esu buvo bus eiti važiuoti diena vakaras rytas '],
+  en: [null, ' the is are am you i he she we they it how what where when why much many please thank thanks yes no not and to do does did can could would will have has this that there here my your of for with in on at be was were want need go going '],
+  fr: [/[éèêëàâçùûîïôœ]/g, ' le la les un une des je tu il elle nous vous ils est sont et ou où pas ne que qui quoi bonjour merci oui non combien avec pour dans sur ce cette ça mon ma votre vos du de au aux très bien mais donc alors comment pourquoi quand avez suis êtes peux peut veux voudrais '],
+  es: [/[ñáéíóú¿¡]/g, ' el la los las un una yo tú usted es son y o no sí que qué dónde cuánto gracias hola por para con en de del muy bien pero cómo cuándo quiero puedo tiene está '],
+  de: [/[äöüß]/g, ' der die das ein eine ich du sie wir ihr ist sind und oder nicht ja nein was wo wie viel danke bitte hallo mit für in auf von zu sehr gut aber wann warum kann möchte haben '],
+  it: [/[àèéìòù]/g, ' il lo la i gli le un una io tu lei noi voi è sono e o non sì no che cosa dove quanto grazie ciao per con in di del molto bene ma come quando voglio posso ha '],
+  pt: [/[ãõáéíóúâêôç]/g, ' o a os as um uma eu tu você é são e ou não sim que onde quanto obrigado olá por para com em de do da muito bem mas como quando quero posso tem está '],
+  pl: [/[ąćęłńóśźż]/g, ' i w na z do nie tak to jest są ja ty pan pani co gdzie ile jak dziękuję proszę cześć dla od bardzo dobrze ale kiedy chcę mogę ma '],
+  ru: [/[а-яё]/gi, ''], uk: [/[а-яіїєґ]/gi, ''], lv: [/[āčēģīķļņšūž]/g, ' un ir es tu viņš mēs jūs kā kur kas nē jā paldies lūdzu cik ar no uz ļoti labi bet kad '], nl: [null, ' de het een ik jij u wij is zijn en of niet ja nee wat waar hoe veel dank hallo met voor in op van te zeer goed maar wanneer kan wil heeft ']
+};
+function score(text, l){ const m = MARK[l]; if (!m || !text) return 0; const t = ' ' + text.toLowerCase().replace(/[.,!?;:"«»()…]/g, ' ').replace(/\s+/g, ' ') + ' '; let n = 0;
+  if (m[0]) n += 2 * ((t.match(m[0]) || []).length); t.trim().split(' ').forEach(w => { if (w && m[1].indexOf(' ' + w + ' ') >= 0) n++; }); return n; }
+function langIn(text){ const a = score(text, mine), b = score(text, theirs); if (a >= 2 && a >= b * 2 + 1) return mine; if (b >= 2 && b >= a * 2 + 1) return theirs; return null; }
+// a plain text translation in a fixed direction: used when a translation came back in the language it was said in
+async function redo(text, from, to){
+  const sys = 'Translate from ' + LANGS[from].e + ' into ' + LANGS[to].e + '. Answer with the ' + LANGS[to].e + ' translation only: natural spoken ' + LANGS[to].e + ', full strength (rude stays rude, slang becomes matching slang), names and numbers exactly, nothing added. The answer must be in ' + LANGS[to].e + ', never in ' + LANGS[from].e + '.' + (to === 'lt' ? '\n' + LT_OUT.replace(/Pronounce every word[^\n]*/, '') : '');
+  for (const m of ['gemini-3.5-flash-lite', 'gemini-3.6-flash']) { try {
+    const j = await post(m, { safetySettings: ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT'].map(c => ({ category: 'HARM_CATEGORY_' + c, threshold: 'BLOCK_NONE' })), systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 4000 } }, 12000);
+    const t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('').trim(); if (t && langIn(t) !== from) return t;
+  } catch(e){} }
+  return '';
+}
+async function written(wav){
   const A = LANGS[mine].e, B = LANGS[theirs].e, lt = mine === 'lt' || theirs === 'lt', en = mine === 'en' || theirs === 'en';
-  const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. "heard": every word that was said, written in the language it was said in. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; everything is translated at full strength, also swearing, insults and vulgar words, never softened or left out; slang and idioms are understood by their meaning and given back as the matching everyday slang of the other language, never word for word; names, numbers and prices exactly. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech.' +
+  const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. "heard": every word that was said, written in the language it was said in. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; everything is translated at full strength, also swearing, insults and vulgar words, never softened or left out; slang and idioms are understood by their meaning and given back as the matching everyday slang of the other language, never word for word; names, numbers and prices exactly. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech. THE DIRECTION IS FIXED: speech in ' + A + ' is translated into ' + B + ', speech in ' + B + ' is translated into ' + A + '. "translation" is ALWAYS in the other language than "heard", never in the same one: ' + A + ' speech must never come back as ' + A + ', ' + B + ' speech never as ' + B + '.' +
     (lt ? '\n' + LT_OUT.replace(/Pronounce every word[^\n]*/, 'Write with all Lithuanian letters (ą č ę ė į š ų ū ž).') + LT_IN : '') + (en ? '\n' + EN_IN : '');
   const schema = { type: 'OBJECT', properties: { lang: { type: 'STRING', enum: [mine, theirs, 'none'] }, heard: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['lang', 'heard', 'translation'] };
   const order = lt ? ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
-  const wav = wavOf(kept); let err = 'no answer';
+  let err = 'no answer';
   for (const m of order) {
     const cfg = { temperature: 0.2, maxOutputTokens: 6000, responseMimeType: 'application/json', responseSchema: schema };
     if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: 'low' };
@@ -641,7 +788,12 @@ async function written(){
       const raw = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
       const o = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)), said = (o.translation || '').trim();
       if (o.lang === 'none' || !said) return { ok: false, err: 'none' };
-      return { ok: true, lang: o.lang, heard: (o.heard || '').trim(), said };
+      const r = { ok: true, lang: o.lang === theirs ? theirs : mine, heard: (o.heard || '').trim(), said };
+      // THE CHECK: the language of the written-down speech decides the direction; a translation in that same language is thrown away and done again
+      const hl = langIn(r.heard); if (hl && hl !== r.lang) { log('direction corrected: speech was ' + hl + ', model said ' + r.lang); r.lang = hl; }
+      const to = r.lang === mine ? theirs : mine, sl = langIn(r.said);
+      if (sl === r.lang || r.said.toLowerCase() === r.heard.toLowerCase()) { log('translation came back in ' + r.lang + ': done again into ' + to); const t = await redo(r.heard, r.lang, to); if (!t) { err = 'no translation'; continue; } r.said = t; }
+      return r;
     } catch(e){ err = e.message || 'error'; if (err === 'badkey' || err === 'offline') break; }
   }
   return { ok: false, err };
@@ -651,7 +803,7 @@ async function slowSpeak(my, r, why){
   log('WRITTEN WAY: ' + T.why); lastWhy = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' ' + T.why; store.set('why', lastWhy);
   const hadLine = act().some(s => lines[s].ws);
   act().forEach(s => { if (lines[s].busy) lines[s].close(); });
-  if (hadLine || liveOff) { liveBad++; if (liveBad >= 3 && !liveGood) { liveOff = Date.now(); lines.me.close(); lines.them.close(); log('live line rests for 10 minutes: it failed ' + liveBad + ' times'); } }
+  if ((hadLine || liveOff) && !noLive()) { liveBad++; if (liveBad >= 3 && !liveGood) { liveOff = Date.now(); lines.me.close(); lines.them.close(); log('live line rests for 10 minutes: it failed ' + liveBad + ' times'); } }
   const side = r.lang === theirs ? 'them' : 'me';
   T.win = side; T[side].heard = r.heard; T[side].said = r.said; X.heard = r.heard;
   tag(); showHeard(r.heard); showSaid(r.said);
@@ -691,18 +843,23 @@ let ttsStream = true;
 const H = $('hold');
 function down(ev){
   ev.preventDefault(); unlock();
+  if (table) return tableOff();
   if (holding) return;
   if (state !== 'idle') stopAll();                 // a press while it speaks or thinks: that stops, the new sentence starts
   begin();
 }
-function up(ev){ if (ev) ev.preventDefault(); if (holding) release(); }
-if (window.PointerEvent) {
-  H.addEventListener('pointerdown', ev => { try { H.setPointerCapture(ev.pointerId); } catch(e){} down(ev); });
-  H.addEventListener('pointerup', up); H.addEventListener('pointercancel', up); H.addEventListener('lostpointercapture', () => { if (holding) release(); });
-} else {
-  H.addEventListener('touchstart', down, { passive: false }); H.addEventListener('touchend', up); H.addEventListener('touchcancel', up);
-  H.addEventListener('mousedown', down); window.addEventListener('mouseup', () => { if (holding) release(); });
+// On a touch screen the finger is tracked by its own id: the press ends only when THAT finger lifts (or the system takes the touch away).
+// A finger sliding off the button, a second finger, or the browser dropping "pointer capture" no longer ends it.
+let finger = null;
+if ('ontouchstart' in window) {
+  H.addEventListener('touchstart', ev => { if (finger !== null) { ev.preventDefault(); return; } finger = ev.changedTouches[0].identifier; down(ev); }, { passive: false });
+  const lift = ev => { for (const t of ev.changedTouches) if (t.identifier === finger) { finger = null; if (ev.cancelable) ev.preventDefault(); if (holding) release(); return; } };
+  window.addEventListener('touchend', lift, { passive: false }); window.addEventListener('touchcancel', lift, { passive: false });
+  H.addEventListener('touchmove', ev => { if (ev.cancelable) ev.preventDefault(); }, { passive: false });
 }
+// a mouse (computer) works too
+H.addEventListener('mousedown', ev => { if (finger === null) down(ev); }); window.addEventListener('mouseup', () => { if (finger === null && holding) release(); });
+['selectstart', 'dragstart', 'gesturestart'].forEach(e => H.addEventListener(e, ev => ev.preventDefault()));
 H.addEventListener('contextmenu', ev => ev.preventDefault());
 
 $('mine').onclick = ev => { const l = ev.target.dataset.l; if (!l || l === mine) return; stopAll(); mine = l; relang(); };
@@ -712,16 +869,21 @@ function openSet(){
   $('key').value = key();
   ['me', 'them'].forEach(s => { const e = $('v-' + s); e.innerHTML = ''; VOICES.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = voiceFor(s); });
   $('v-me-l').textContent = 'Voice'; $('v-them-l').textContent = 'Second voice (' + LANGS[theirs].n + ')';
-  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('full').checked = fullText();
+  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('full').checked = fullText(); $('live').checked = !!store.get('live', false);
   const st = l => l.ready ? 'ready' : l.ws ? 'connecting' : 'not open' + (l.err ? ' (' + l.err + ')' : '');
-  $('diag').textContent = (solo ? 'Live line: ' + st(lines[solo]) : 'Live line to ' + LANGS[theirs].n + ': ' + st(lines.me) + ' · to ' + LANGS[mine].n + ': ' + st(lines.them)) + (liveOff ? ' (resting after ' + liveBad + ' failures)' : '') + ' · worked ' + liveGood + '× this session · setting level ' + lvl + (lastWhy ? ' · last slow way: ' + lastWhy : '');
+  $('diag').textContent = 'Version ' + VER + ' · ' + (solo ? 'Live line: ' + st(lines[solo]) : 'Live line to ' + LANGS[theirs].n + ': ' + st(lines.me) + ' · to ' + LANGS[mine].n + ': ' + st(lines.them)) + (liveOff ? ' (resting after ' + liveBad + ' failures)' : '') + ' · worked ' + liveGood + '× this session · setting level ' + lvl + (lastWhy ? ' · last slow way: ' + lastWhy : '');
   $('set').style.display = 'flex';
 }
-$('gear').onclick = () => { openSet(); stopAll(); };
+$('gear').onclick = () => { tableOff(); openSet(); stopAll(); };
+$('tbl').onclick = () => { if (table) tableOff(); else $('ms').style.display = 'flex'; };
+$('ms-done').onclick = () => { $('ms').style.display = 'none'; };
+$('m-table').onclick = () => { $('ms').style.display = 'none'; tableOn(); };
+$('m-log').onclick = () => { $('ms').style.display = 'none'; logStart(); };
+{ let lastTap = 0; $('dark').addEventListener('click', () => { const n = Date.now(); if (n - lastTap < 450) { lastTap = 0; return logStop(); } lastTap = n; unlock(); if (!stream) micOpen().then(darkDraw, () => {}); }); }
 $('key').addEventListener('input', () => { const k = $('key').value.trim(); if (k.length >= 20) store.set('key', k); });
 $('save').onclick = () => {
   if ($('key').value.trim()) store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode()) { store.set('mic', $('mic').value); micClose(); }
-  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('full', $('full').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
+  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('full', $('full').checked); store.set('live', $('live').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
 $('report').onclick = () => {
   const txt = 'TALK REPORT\n' + $('diag').textContent + '\n' + navigator.userAgent + '\n' + LOG.join('\n');
@@ -734,6 +896,7 @@ function drawHist(){
   items.slice().reverse().sort((a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0)).forEach(i => { const d = document.createElement('div'); d.className = 'h-row';
     const m = document.createElement('div'); m.className = 'm';
     const a = document.createElement('div'); a.className = 'a'; a.textContent = i.heard; const b = document.createElement('div'); b.className = 'b'; b.textContent = i.out;
+    if (i.or) { a.classList.add('p'); a.onclick = () => playSaved(i, true); } if (i.au) b.onclick = () => playSaved(i);
     const c = document.createElement('div'); c.className = 'c'; c.textContent = (new Date(i.at).toDateString() === new Date().toDateString() ? '' : new Date(i.at).toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ') + new Date(i.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (i.ms ? ' · ' + (i.ms / 1000).toFixed(1) + ' s' + (i.way === 'slow' ? ' · slow way: ' + (i.why || '?') : '') : '');
     const x = document.createElement('button'); x.className = 'x'; x.setAttribute('aria-label', 'Delete'); x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/></svg>';
     x.onclick = () => { d.classList.add('out'); setTimeout(() => { items = items.filter(z => z !== i); store.set('items', items); if (i.au) dropSound(i.at); drawHist(); }, 190); };
@@ -741,8 +904,8 @@ function drawHist(){
     const st = document.createElement('button'); st.className = 'x s' + (i.star ? ' on' : ''); st.setAttribute('aria-label', 'Keep'); st.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/></svg>';
     st.onclick = () => { if (i.star) delete i.star; else i.star = 1; store.set('items', items); trimSound(); drawHist(); };
     d.append(st);
-    if (i.au) {
-      const pl = document.createElement('button'); pl.className = 'x t'; pl.setAttribute('aria-label', 'Play'); pl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>'; pl.onclick = () => playSaved(i);
+    if (i.au || i.or) {
+      const pl = document.createElement('button'); pl.className = 'x t'; pl.setAttribute('aria-label', 'Play'); pl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>'; pl.onclick = () => playSaved(i, !i.au);
       const dl = document.createElement('button'); dl.className = 'x t'; dl.setAttribute('aria-label', 'Save the voice'); dl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>'; dl.onclick = () => saveSound(i);
       d.append(pl, dl);
     }
@@ -752,10 +915,14 @@ $('hist').onclick = () => { drawHist(); $('hs').style.display = 'flex'; };
 $('hs-done').onclick = () => { $('hs').style.display = 'none'; };
 $('clear').onclick = () => { if (!items.some(i => !i.star) || !confirm('Delete everything without a star?')) return; items = items.filter(i => i.star); store.set('items', items); trimSound(); drawHist(); };
 document.querySelectorAll('.sheet').forEach(s => { s.onclick = ev => { if (ev.target !== s) return; if (s.id === 'set') $('save').onclick(); else s.style.display = 'none'; }; });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state !== 'idle') stopAll(); micClose(); lines.me.close(); lines.them.close(); } else { warm(); if (ctx && key()) micOpen().catch(() => {}); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { tableOff(); seg = null; if (state !== 'idle') stopAll(); micClose(); lines.me.close(); lines.them.close(); } else { warm(); if (ctx && key()) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); micOpen().then(() => { if (logOn) { clearTimeout(micIdle); darkDraw(); } }).catch(() => { if (logOn) darkDraw(); }); } } });
 setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
+// a newer version of the page is taken at once when the app is opened or brought back (only while nothing is going on)
+const VER = '22';
+function fresh(){ fetch('v.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER && state === 'idle' && sessionStorage.getItem('talk.tried') !== v) { sessionStorage.setItem('talk.tried', v); location.reload(); } }).catch(() => {}); }
+fresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
 if (!key()) openSet(); else warm();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

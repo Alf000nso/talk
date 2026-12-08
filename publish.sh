@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 [ -d .git ] || git init -q -b main
-git add index.html manifest.json sw.js icon-180.png icon-512.png publish.sh
+git add index.html manifest.json sw.js icon-180.png icon-512.png publish.sh v.txt
 git -c user.name="Alf000nso" -c user.email="Alf000nso@users.noreply.github.com" commit -qm "Talk page update" || true
 if ! git remote | grep -q origin; then
   gh repo create talk --public --source=. --push -d "Two-way voice interpreter for the phone"

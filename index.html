@@ -8,54 +8,58 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Talk">
-<meta name="theme-color" content="#0d1014">
+<meta name="theme-color" content="#0a0f1a">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#0d1014;color:#eef1f4;font:17px/1.35 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;overscroll-behavior:none}
-body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:#0a0f1a;color:#fff;font:17px/1.3 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 button,select,input{font:inherit;color:inherit}
-header{display:flex;align-items:center;gap:8px;padding:10px 12px}
-.seg{display:flex;background:#1a1f26;border-radius:12px;padding:3px}
-.seg button{border:0;background:none;padding:8px 12px;border-radius:9px;color:#8f99a6}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px}
+.seg{display:flex;background:#151d2e;border-radius:11px;padding:3px}
+.seg button{border:0;background:none;padding:7px 11px;border-radius:8px;color:#7f8ba3;font-size:15px}
 .seg button.on{background:#2f6fed;color:#fff}
-.arrow{color:#5d6672;font-size:20px}
-select{background:#1a1f26;border:0;border-radius:12px;padding:11px 12px;appearance:none;-webkit-appearance:none}
+.arrow{color:#46536d}
+header select{background:#151d2e;border:0;border-radius:11px;padding:10px 12px;font-size:15px;appearance:none;-webkit-appearance:none}
 .sp{flex:1}
-.ic{border:0;background:#1a1f26;border-radius:12px;width:44px;height:44px;font-size:20px}
-#log{flex:1;overflow-y:auto;padding:6px 12px 12px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
-#empty{margin:auto;text-align:center;color:#5d6672;padding:0 24px}
-.row{background:#161b21;border-radius:16px;padding:12px 14px;max-width:92%}
-.row.me{align-self:flex-end;background:#15233d}
-.row .h{color:#8f99a6;font-size:15px}
-.row .t{font-size:24px;line-height:1.25;margin-top:4px;font-weight:500}
-.row .b{display:flex;gap:16px;margin-top:8px;color:#6d7785;font-size:14px}
-.row .b span{padding:4px 0}
-.tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#5d6672}
-footer{padding:8px 12px 14px;display:flex;flex-direction:column;align-items:center;gap:10px}
-#st{min-height:22px;color:#8f99a6;font-size:15px;text-align:center}
-#st.err{color:#ff7b6b}
-#mic{width:104px;height:104px;border-radius:50%;border:0;background:#2f6fed;font-size:44px;position:relative;transition:background .15s}
-#mic.listen{background:#e5484d}
-#mic.busy{background:#3a424d}
-#mic.speak{background:#1f9d6b}
-#ring{position:absolute;inset:-8px;border-radius:50%;border:3px solid #e5484d;opacity:0;transform:scale(1);pointer-events:none}
-#mic.listen #ring{opacity:.7}
-.bar{display:flex;gap:8px;width:100%;align-items:center}
-#txt{flex:1;background:#1a1f26;border:0;border-radius:12px;padding:12px;min-width:0}
-.pill{border:0;background:#1a1f26;border-radius:12px;padding:12px;color:#8f99a6;white-space:nowrap}
-.pill.on{color:#fff;background:#24456f}
-#big{position:fixed;inset:0;background:#fff;color:#000;display:none;align-items:center;justify-content:center;padding:28px;text-align:center;font-weight:600;line-height:1.15;z-index:5;overflow:auto}
-#set{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;z-index:6}
-#set .box{background:#161b21;border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));width:100%;max-height:92%;overflow:auto}
-#set h2{margin:0 0 6px;font-size:20px}
-#set p{color:#8f99a6;margin:6px 0 12px;font-size:15px}
-#set label{display:block;margin:14px 0 6px;color:#8f99a6;font-size:14px}
-#set input,#set select{width:100%;background:#0d1014;border:1px solid #2a313b;border-radius:12px;padding:12px}
-#set a{color:#6ea8ff}
+.ic{border:0;background:#151d2e;border-radius:11px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;padding:0}
+.ic svg{width:20px;height:20px;stroke:#aab5ca;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+#stage{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;padding:8px 22px 4px;text-align:center;transition:opacity .9s;overflow:hidden}
+#stage.gone{opacity:0}
+#heard{color:#7f8ba3;font-size:17px;min-height:22px;max-height:70px;overflow:hidden;margin-bottom:12px}
+#said{font-weight:650;line-height:1.14;max-height:100%;overflow:hidden}
+#said span,#heard span{display:inline-block;margin:0 .14em;animation:in .28s ease-out both}
+@keyframes in{from{opacity:0;transform:translateY(.35em) scale(.96)}to{opacity:1;transform:none}}
+#said.note{color:#7f8ba3;font-weight:500}
+#dir{height:20px;margin-top:12px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#46536d;font-weight:600}
+
+#pad{flex:none;height:44%;min-height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+#hold{width:150px;height:150px;border-radius:50%;border:0;background:#2f6fed;position:relative;display:flex;align-items:center;justify-content:center;transition:background .12s,transform .12s;box-shadow:0 0 0 10px rgba(47,111,237,.14)}
+#hold svg{width:60px;height:60px;fill:#fff;pointer-events:none}
+#hold i{position:absolute;inset:-14px;border-radius:50%;border:4px solid #e5484d;opacity:0;pointer-events:none}
+#hold.listen{background:#e5484d;transform:scale(1.06);box-shadow:0 0 0 10px rgba(229,72,77,.16)}
+#hold.listen i{opacity:.75}
+#hold.open{background:#7a4a4c}
+#hold.wait{background:#33405c;animation:pulse .9s ease-in-out infinite}
+#hold.speak{background:#1f9d6b;box-shadow:0 0 0 10px rgba(31,157,107,.16)}
+@keyframes pulse{50%{transform:scale(.9)}}
+#hint{color:#7f8ba3;font-size:15px;text-align:center;line-height:1.5}
+
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;z-index:6}
+.sheet .box{background:#131b2c;border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));width:100%;max-height:90%;overflow:auto;-webkit-user-select:text;user-select:text}
+.sheet h2{margin:0 0 6px;font-size:20px}
+.sheet p{color:#7f8ba3;margin:6px 0 12px;font-size:15px}
+.sheet label{display:block;margin:14px 0 6px;color:#7f8ba3;font-size:14px}
+.sheet input,.sheet select{width:100%;background:#0a0f1a;border:1px solid #27344f;border-radius:12px;padding:12px}
+.sheet a{color:#6ea8ff}
 .btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;background:#2f6fed;color:#fff;margin-top:16px;font-weight:600}
-.btn.q{background:#1a1f26;color:#c3cad3;font-weight:400}
+.btn.q{background:#151d2e;color:#c3cad3;font-weight:400}
+.h-row{padding:10px 0;border-bottom:1px solid #212c45}
+.h-row .a{color:#7f8ba3;font-size:14px}
+.h-row .b{font-size:18px;margin-top:2px}
+.h-row .c{color:#46536d;font-size:12px;margin-top:2px}
 </style>
 </head>
 <body>
@@ -64,209 +68,301 @@ footer{padding:8px 12px 14px;display:flex;flex-direction:column;align-items:cent
   <span class="arrow">⇄</span>
   <select id="theirs"></select>
   <span class="sp"></span>
-  <button class="ic" id="gear" aria-label="Settings">⚙</button>
+  <button class="ic" id="hist" aria-label="History"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+  <button class="ic" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button>
 </header>
-<div id="log"><div id="empty">Tap the microphone and speak.<br>Either of you, in either language.</div></div>
-<footer>
-  <div id="st"></div>
-  <button id="mic" aria-label="Speak">🎤<span id="ring"></span></button>
-  <div class="bar">
-    <input id="txt" placeholder="or type here" enterkeyhint="send" autocomplete="off">
-    <button class="pill" id="hf">Hands-free</button>
-  </div>
-</footer>
-<div id="big"></div>
-<div id="set"><div class="box">
+<div id="stage"><div id="heard"></div><div id="said"></div><div id="dir"></div></div>
+<div id="pad">
+  <button id="hold" aria-label="Hold and speak"><svg viewBox="0 0 24 24"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6-3.5a1 1 0 1 1 2 0 8 8 0 0 1-7 7.94V22a1 1 0 1 1-2 0v-2.56a8 8 0 0 1-7-7.94 1 1 0 1 1 2 0 6 6 0 0 0 12 0z"/></svg><i></i></button>
+  <div id="hint"></div>
+</div>
+
+<div class="sheet" id="set"><div class="box">
   <h2>Settings</h2>
-  <p id="keyhelp">This page talks to Google Gemini straight from your phone. It needs your Gemini key once. Get it at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. The key stays on this phone only.</p>
+  <p>This page talks to Google Gemini straight from your phone. It needs your Gemini key once: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. The key stays on this phone only.</p>
   <label>Gemini key</label>
   <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
-  <label>Voice</label>
-  <select id="voice">
-    <option value="auto">Fastest: the phone's voice when it has one</option>
-    <option value="gemini">Natural: Gemini's voice always (slower)</option>
-    <option value="off">No voice, text only</option>
-  </select>
-  <label>Translation</label>
-  <select id="qual">
-    <option value="fast">Fast</option>
-    <option value="best">More accurate (slower)</option>
-  </select>
+  <label id="v-them-l"></label>
+  <select id="v-them"></select>
+  <label id="v-me-l"></label>
+  <select id="v-me"></select>
   <button class="btn" id="save">Save</button>
-  <button class="btn q" id="clear">Clear the conversation</button>
+</div></div>
+<div class="sheet" id="hs"><div class="box">
+  <h2>What was said</h2>
+  <div id="hl"></div>
+  <button class="btn q" id="clear">Clear</button>
 </div></div>
 <script>
 'use strict';
 const LANGS = {
-  lt:{n:'Lietuvių',e:'Lithuanian',b:'lt-LT'}, en:{n:'English',e:'English',b:'en-GB'}, fr:{n:'Français',e:'French',b:'fr-FR'},
-  es:{n:'Español',e:'Spanish',b:'es-ES'}, it:{n:'Italiano',e:'Italian',b:'it-IT'}, de:{n:'Deutsch',e:'German',b:'de-DE'},
-  pt:{n:'Português',e:'Portuguese',b:'pt-PT'}, nl:{n:'Nederlands',e:'Dutch',b:'nl-NL'}, pl:{n:'Polski',e:'Polish',b:'pl-PL'},
-  lv:{n:'Latviešu',e:'Latvian',b:'lv-LV'}, ru:{n:'Русский',e:'Russian',b:'ru-RU'}, uk:{n:'Українська',e:'Ukrainian',b:'uk-UA'}
+  lt:{n:'Lietuvių',e:'Lithuanian',b:'lt-LT',hold:'Laikykite ir kalbėkite'},
+  en:{n:'English',e:'English',b:'en-GB',hold:'Hold and speak'},
+  fr:{n:'Français',e:'French',b:'fr-FR',hold:'Maintenez et parlez'},
+  es:{n:'Español',e:'Spanish',b:'es-ES',hold:'Mantenga y hable'},
+  it:{n:'Italiano',e:'Italian',b:'it-IT',hold:'Tieni premuto e parla'},
+  de:{n:'Deutsch',e:'German',b:'de-DE',hold:'Halten und sprechen'},
+  pt:{n:'Português',e:'Portuguese',b:'pt-PT',hold:'Mantenha e fale'},
+  nl:{n:'Nederlands',e:'Dutch',b:'nl-NL',hold:'Houd vast en spreek'},
+  pl:{n:'Polski',e:'Polish',b:'pl-PL',hold:'Przytrzymaj i mów'},
+  lv:{n:'Latviešu',e:'Latvian',b:'lv-LV',hold:'Turiet un runājiet'},
+  ru:{n:'Русский',e:'Russian',b:'ru-RU',hold:'Удерживайте и говорите'},
+  uk:{n:'Українська',e:'Ukrainian',b:'uk-UA',hold:'Утримуйте і говоріть'}
 };
-const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
+const VOICES = ['Kore', 'Aoede', 'Leda', 'Zephyr', 'Charon', 'Puck', 'Fenrir', 'Orus'];
+const REST = 'https://generativelanguage.googleapis.com/v1beta/models/';
+const LIVE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=';
+const LIVE_MODEL = 'models/gemini-4-live';
 const $ = id => document.getElementById(id);
 const store = {
   get(k, d){ try { const v = localStorage.getItem('talk.' + k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
   set(k, v){ try { localStorage.setItem('talk.' + k, JSON.stringify(v)); } catch(e){} }
 };
-let mine = store.get('mine', 'lt'), theirs = store.get('theirs', 'fr');
-let handsFree = store.get('hf', true);
+let mine = store.get('mine', 'en'), theirs = store.get('theirs', 'fr');
 let items = store.get('items', []);
-let state = 'idle';            // idle | listen | busy | speak
-let turn = 0;                  // goes up on every stop, so late answers are dropped
+let state = 'idle';            // idle | open | listen | wait | speak
+let turn = 0;                  // goes up with every press or stop: late answers of an old turn are dropped
+const key = () => store.get('key', '');
+const other = s => s === 'me' ? 'them' : 'me';
+const langOf = s => s === 'me' ? mine : theirs;
+// TWO VOICES, never mixed: one always speaks the other person's language, one always speaks yours
+const voiceFor = s => store.get('v-' + s, s === 'me' ? 'Charon' : 'Kore');   // the voice that speaks TO that side
 
-/* ---------- screen ---------- */
-function status(t, err){ $('st').textContent = t || ''; $('st').className = err ? 'err' : ''; }
-function setState(s){
-  state = s; const m = $('mic'); m.className = s === 'idle' ? '' : s;
-  m.firstChild.nodeValue = s === 'listen' ? '■' : s === 'busy' ? '…' : s === 'speak' ? '🔊' : '🎤';
-  if (s !== 'listen') $('ring').style.transform = 'scale(1)';
+/* ---------- screen: the words come up as they are said, then go away ---------- */
+let fade = null;
+function words(el, text){
+  const w = text.trim() ? text.trim().split(/\s+/) : [];
+  if (el._t && text.indexOf(el._t) !== 0) el.innerHTML = '';
+  while (el.children.length > w.length) el.lastChild.remove();
+  for (let i = 0; i < w.length; i++) { let s = el.children[i]; if (!s) { s = document.createElement('span'); el.appendChild(s); } if (s.textContent !== w[i]) s.textContent = w[i]; }
+  el._t = text;
 }
+function showSaid(text, isNote){
+  const el = $('said'), n = text.length; el.classList.toggle('note', !!isNote);
+  el.style.fontSize = isNote ? '20px' : n < 30 ? '46px' : n < 70 ? '38px' : n < 130 ? '31px' : n < 240 ? '25px' : '20px';
+  words(el, text); appear();
+}
+function showHeard(text){ words($('heard'), text); appear(); }
+function appear(){ clearTimeout(fade); $('stage').classList.remove('gone'); }
+function wipe(){ clearTimeout(fade); words($('heard'), ''); words($('said'), ''); $('dir').textContent = ''; $('stage').classList.remove('gone'); }
+function vanish(after){ clearTimeout(fade); fade = setTimeout(() => { $('stage').classList.add('gone'); fade = setTimeout(wipe, 950); }, after); }
+function note(text){ wipe(); showSaid(text, true); vanish(5000); }
+function setState(s){ state = s; $('hold').className = s === 'idle' ? '' : s; }
 function drawLangs(){
   document.querySelectorAll('#mine button').forEach(b => b.classList.toggle('on', b.dataset.l === mine));
   const s = $('theirs'); s.innerHTML = '';
   Object.keys(LANGS).filter(k => k !== mine).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = LANGS[k].n; s.appendChild(o); });
   if (theirs === mine) theirs = mine === 'fr' ? 'en' : 'fr';
   s.value = theirs; store.set('mine', mine); store.set('theirs', theirs);
+  $('hint').innerHTML = ''; $('hint').append(LANGS[mine].hold, document.createElement('br'), LANGS[theirs].hold);
+  wipe();
 }
-function addRow(it){
-  const e = $('empty'); if (e) e.remove();
-  const d = document.createElement('div'); d.className = 'row' + (it.from === mine ? ' me' : '');
-  const tag = document.createElement('div'); tag.className = 'tag'; tag.textContent = (LANGS[it.from] || {}).n + ' → ' + (LANGS[it.to] || {}).n;
-  const h = document.createElement('div'); h.className = 'h'; h.textContent = it.heard;
-  const t = document.createElement('div'); t.className = 't'; t.textContent = it.out;
-  const b = document.createElement('div'); b.className = 'b';
-  const again = document.createElement('span'); again.textContent = '🔊 Say again'; again.onclick = ev => { ev.stopPropagation(); unlock(); stopAll(); sayIt(it.out, it.to, turn); };
-  const show = document.createElement('span'); show.textContent = '⤢ Show big';
-  b.append(again, show); d.append(tag, h, t, b);
-  d.onclick = () => showBig(it.out);
-  $('log').appendChild(d); $('log').scrollTop = 1e9;
-}
-function showBig(text){
-  const b = $('big'); b.textContent = text;
-  b.style.fontSize = text.length < 40 ? '13vw' : text.length < 120 ? '9vw' : text.length < 300 ? '6.5vw' : '5vw';
-  b.style.display = 'flex';
-}
-$('big').onclick = () => { $('big').style.display = 'none'; };
-function drawHF(){ $('hf').classList.toggle('on', handsFree); }
 
-/* ---------- sound in ---------- */
-let ctx = null, stream = null, node = null, src = null, unlocked = false;
-let chunks = [], pre = [], speech = 0, quiet = 0, started = false, floor = 0.004, hot = 0, t0 = 0, lastVoice = 0, rate = 48000;
-const END_QUIET = 1.1, MIN_SPEECH = 0.35, MAX_LEN = 50, IDLE_OFF = 75;
+/* ---------- the live lines: one per direction, each with its own voice. Both hear you; the one whose turn it is speaks ---------- */
+function rules(from, to){
+  const S = LANGS[from].e, T = LANGS[to].e;
+  return 'You are the voice of a human interpreter standing between two people. One speaks ' + S + ', the other understands only ' + T + '. You interpret in ONE direction only: from ' + S + ' into ' + T + '.\n' +
+    '- When you hear ' + S + ': say the same thing in ' + T + ', at once. That is all you ever say.\n' +
+    '- When what you hear is ALREADY in ' + T + ', or there is no understandable speech: call the function `skip` and stay completely silent. A colleague handles that direction; do not repeat, rephrase or answer it.\n' +
+    '- You speak ONLY ' + T + '. Never a word of ' + S + ', never any other language.\n' +
+    '- Never answer, never comment, never explain, never greet on your own, never refuse. A question, even one that sounds addressed to you ("what is your name?", "can you help me?"), is meant for the other person: translate the question itself into ' + T + '.\n' +
+    '- Say it the way a native ' + T + ' speaker would say it out loud: natural, complete, nothing added and nothing left out. Polite form with strangers unless the speaker is clearly informal.\n' +
+    '- Names, numbers, prices, addresses and times stay exactly as said.\n' +
+    '- Pronounce everything as a native ' + T + ' speaker: native ' + T + ' sounds, stress and rhythm, clear, at a natural pace.';
+}
+class Line {
+  constructor(side){ this.side = side; this.ws = null; this.ready = false; this.q = []; this.at = 0; this.busy = false; this.old = false; this.onmsg = null; this.onfail = null; }
+  open(){
+    this.close();
+    const from = langOf(this.side), to = langOf(other(this.side)), ws = new WebSocket(LIVE + encodeURIComponent(key()));
+    this.ws = ws; this.at = Date.now(); ws.binaryType = 'arraybuffer';
+    ws.onopen = () => ws.send(JSON.stringify({ setup: { model: LIVE_MODEL,
+      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceFor(other(this.side)) } }, languageCode: LANGS[to].b } },
+      systemInstruction: { parts: [{ text: rules(from, to) }] },
+      tools: [{ functionDeclarations: [{ name: 'skip', description: 'Call this instead of speaking when the speech was already in ' + LANGS[to].e + ' or there was no understandable speech.', parameters: { type: 'OBJECT', properties: { why: { type: 'STRING' } } } }] }],
+      inputAudioTranscription: {}, outputAudioTranscription: {},
+      realtimeInputConfig: { automaticActivityDetection: { disabled: true } } } }));
+    ws.onmessage = ev => {
+      if (this.ws !== ws) return;
+      let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data)); } catch(e){ return; }
+      if (m.setupComplete) { this.ready = true; const q = this.q; this.q = []; q.forEach(x => ws.send(x)); return; }
+      if (m.goAway) this.old = true;
+      if (this.onmsg) this.onmsg(m);
+    };
+    ws.onclose = ev => {
+      if (this.ws !== ws) return;
+      this.ws = null; this.ready = false; this.busy = false; this.q = [];
+      if (/api key/i.test(ev.reason || '')) badKey = true;
+      if (this.onfail) this.onfail();
+    };
+    ws.onerror = () => {};
+  }
+  close(){ const w = this.ws; this.ws = null; this.ready = false; this.busy = false; this.old = false; this.q = []; if (w) { try { w.close(); } catch(e){} } }
+  fresh(){ if (!this.ws || this.busy || this.old || Date.now() - this.at > 480000) this.open(); }   // a new line when there is none, it is mid-answer, or it is older than 8 minutes
+  send(o){ const s = JSON.stringify(o); if (this.ready && this.ws) this.ws.send(s); else if (this.ws) this.q.push(s); }
+}
+const lines = { me: new Line('me'), them: new Line('them') };
+let badKey = false;
+function warm(){ if (key() && state === 'idle' && !document.hidden) { lines.me.fresh(); lines.them.fresh(); } }
+
+/* ---------- sound in: the microphone stays ready between sentences, so a press starts at once ---------- */
+let ctx = null, stream = null, node = null, src = null, rate = 48000, micBusy = null, micIdle = null;
+let kept = [], pre = [], rpos = 0, tListen = 0, tEnd = 0;
+const MAX_LEN = 45, MIN_HOLD = 0.35, MIC_IDLE = 120000;
 
 function unlock(){
   if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; ctx = new C(); }
   if (ctx.state !== 'running') ctx.resume();
-  if (!unlocked && window.speechSynthesis) { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch(e){} }
-  unlocked = true;
 }
-async function micOpen(){
-  if (stream) return;
-  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-  rate = ctx.sampleRate;
-  src = ctx.createMediaStreamSource(stream);
-  node = ctx.createScriptProcessor(4096, 1, 1);
-  const mute = ctx.createGain(); mute.gain.value = 0;
-  node.onaudioprocess = onAudio;
-  src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+function session(t){ try { if (navigator.audioSession) navigator.audioSession.type = t; } catch(e){} }
+function micOpen(){
+  if (stream) return Promise.resolve();
+  if (micBusy) return micBusy;
+  session('play-and-record');
+  micBusy = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).then(st => {
+    micBusy = null; stream = st; rate = ctx.sampleRate; rpos = 0; pre = [];
+    src = ctx.createMediaStreamSource(stream);
+    node = ctx.createScriptProcessor(2048, 1, 1);
+    const mute = ctx.createGain(); mute.gain.value = 0;
+    node.onaudioprocess = onAudio;
+    src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+    micRest();
+  }, e => { micBusy = null; session('playback'); throw e; });
+  return micBusy;
 }
 function micClose(){
+  clearTimeout(micIdle);
   if (node) { node.onaudioprocess = null; try { node.disconnect(); } catch(e){} node = null; }
   if (src) { try { src.disconnect(); } catch(e){} src = null; }
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  session('playback');          // closed while the answer is spoken: full loudness on the speaker, and it cannot hear itself
 }
+function micRest(){ clearTimeout(micIdle); micIdle = setTimeout(() => { if (state === 'idle') micClose(); }, MIC_IDLE); }
+function b64(u8){ let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(bin); }
+function sendAudio(u8){ const m = { realtimeInput: { audio: { data: b64(u8), mimeType: 'audio/pcm;rate=16000' } } }; lines.me.send(m); lines.them.send(m); }
 function onAudio(ev){
-  if (state !== 'listen') return;
-  const x = new Float32Array(ev.inputBuffer.getChannelData(0));
+  const x = ev.inputBuffer.getChannelData(0), step = rate / 16000, out = [];
+  for (; rpos < x.length; rpos += step) { const i = Math.floor(rpos), a = x[i], b = x[Math.min(x.length - 1, i + 1)], v = a + (b - a) * (rpos - i); out.push(Math.max(-32768, Math.min(32767, v * 32767))); }
+  rpos -= x.length;
+  const u8 = new Uint8Array(new Int16Array(out).buffer);
+  if (state !== 'listen') { pre.push(u8); if (pre.length > 6) pre.shift(); return; }       // the last quarter second before the press is kept
+  kept.push(u8); sendAudio(u8);                                                            // sent while you speak: the answer can start the moment you let go
   let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i];
-  const rms = Math.sqrt(s / x.length), dur = x.length / rate, now = performance.now() / 1000;
-  const loud = rms > Math.max(floor * 3.2, 0.012);
-  if (!started) {
-    if (rms < floor) floor = rms; else floor += (rms - floor) * 0.03;      // the room's own noise, learned while nobody talks
-    floor = Math.max(floor, 0.0015);
-    pre.push(x); if (pre.length > 7) pre.shift();
-    hot = loud ? hot + 1 : 0;
-    if (hot >= 2) { started = true; chunks = pre.slice(); pre = []; speech = dur * 2; quiet = 0; lastVoice = now; status('Listening…'); }
-    else if (now - t0 > IDLE_OFF) { stopAll(); status('Stopped listening. Tap to talk.'); }
-  } else {
-    chunks.push(x);
-    if (loud) { speech += dur; quiet = 0; lastVoice = now; } else quiet += dur;
-    const len = chunks.length * dur;
-    if ((quiet >= END_QUIET && speech >= MIN_SPEECH) || len >= MAX_LEN) sendAudio();
-    else if (quiet >= END_QUIET) { started = false; chunks = []; hot = 0; }                 // a click or a cough, not speech
-  }
-  $('ring').style.transform = 'scale(' + (1 + Math.min(0.35, rms * 5)) + ')';
-}
-function wavB64(parts){
-  let n = 0; parts.forEach(p => n += p.length);
-  const step = rate / 16000, outN = Math.floor(n / step), pcm = new Int16Array(outN);
-  const flat = new Float32Array(n); let o = 0; parts.forEach(p => { flat.set(p, o); o += p.length; });
-  let peak = 0.02; for (let i = 0; i < n; i++) { const a = Math.abs(flat[i]); if (a > peak) peak = a; }
-  const gain = Math.min(8, 0.9 / peak);
-  for (let i = 0; i < outN; i++) {
-    const a = Math.floor(i * step), b = Math.min(n, Math.floor((i + 1) * step)); let s = 0;
-    for (let j = a; j < b; j++) s += flat[j];
-    const v = Math.max(-1, Math.min(1, (s / Math.max(1, b - a)) * gain)); pcm[i] = v * 32767;
-  }
-  const buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf);
-  const w = (p, t) => { for (let i = 0; i < t.length; i++) v.setUint8(p + i, t.charCodeAt(i)); };
-  w(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, pcm.length * 2, true);
-  new Int16Array(buf, 44).set(pcm);
-  const u8 = new Uint8Array(buf); let bin = '';
-  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-  return btoa(bin);
+  $('hold').querySelector('i').style.transform = 'scale(' + (1 + Math.min(0.25, Math.sqrt(s / x.length) * 3)) + ')';
+  if (performance.now() / 1000 - tListen >= MAX_LEN) release();
 }
 
-/* ---------- the flow ---------- */
-let wake = null;
-async function listen(){
-  if (!store.get('key', '')) return openSet(true);
-  unlock();
-  try { await micOpen(); }
-  catch(e){ setState('idle'); return status('The microphone is not allowed. Allow it for this page in Safari settings.', true); }
-  chunks = []; pre = []; started = false; hot = 0; speech = 0; quiet = 0; t0 = performance.now() / 1000;
-  setState('listen'); status('Speak, ' + LANGS[mine].n + ' or ' + LANGS[theirs].n);
-  try { if (navigator.wakeLock && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch(e){}
+/* ---------- sound out ---------- */
+let playAt = 0, sources = [], odd = null, playTurn = 0;
+function playPCM(u8, hz){
+  if (odd) { const j = new Uint8Array(odd.length + u8.length); j.set(odd); j.set(u8, odd.length); u8 = j; odd = null; }
+  if (u8.length % 2) { odd = u8.slice(u8.length - 1); u8 = u8.subarray(0, u8.length - 1); }
+  const n = u8.length / 2; if (!n) return;
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.length), buf = ctx.createBuffer(1, n, hz || 24000), ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) ch[i] = dv.getInt16(i * 2, true) / 32768;
+  const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+  if (ctx.state !== 'running') ctx.resume();
+  const t = Math.max(ctx.currentTime + (sources.length ? 0.02 : 0.1), playAt);
+  s.start(t); playAt = t + buf.duration; sources.push(s);
+  const my = playTurn;
+  s.onended = () => { if (my !== playTurn) return; sources = sources.filter(z => z !== s); if (!sources.length && T.done) finish(); };
 }
+function stopSound(){ playTurn++; sources.forEach(s => { try { s.onended = null; s.stop(); } catch(e){} }); sources = []; playAt = 0; odd = null; }
+function bytes(b){ const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+function hz(mime){ return +((/rate=(\d+)/.exec(mime || '') || [])[1] || 24000); }
+
+/* ---------- one turn ---------- */
+// T = this turn. win = the line that speaks ('me' line turns your language into theirs). Each line: what it heard, said, held-back sound, skipped, done.
+let T = { win: null, done: false, slow: false, ms: 0, me: null, them: null }, watch = null, pick = null, wake = null, holding = false;
+function begin(){
+  if (!key()) return openSet();
+  const my = ++turn; holding = true;
+  T = { win: null, done: false, slow: false, ms: 0, me: { heard: '', said: '', buf: [], skip: false, done: false }, them: { heard: '', said: '', buf: [], skip: false, done: false } };
+  kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe();
+  ['me', 'them'].forEach(s => { const l = lines[s]; l.fresh(); l.onmsg = m => onLive(s, m, my); l.onfail = () => { if (my === turn && state === 'wait' && !T.win) { T[s].done = true; judge(my); } }; });
+  if (stream) return listenNow();
+  setState('open');
+  micOpen().then(() => { if (my !== turn) return; if (!holding) { turn++; setState('idle'); return; } listenNow(); },
+                 () => { if (my !== turn) return; turn++; setState('idle'); note('The microphone is not allowed. Allow it for this page in Safari settings.'); });
+}
+function listenNow(){
+  clearTimeout(micIdle);
+  ['me', 'them'].forEach(s => { lines[s].busy = true; lines[s].send({ realtimeInput: { activityStart: {} } }); });
+  pre.forEach(u => { kept.push(u); sendAudio(u); }); pre = [];
+  tListen = performance.now() / 1000; setState('listen');
+  try { if (navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(w => { wake = w; w.addEventListener('release', () => { wake = null; }); }, () => {}); } catch(e){}
+}
+function release(){
+  holding = false;
+  if (state === 'open') return;                                   // let go before the microphone was ready: begin() ends it
+  if (state !== 'listen') return;
+  const my = turn;
+  if (performance.now() / 1000 - tListen < MIN_HOLD) { turn++; lines.me.close(); lines.them.close(); setState('idle'); micRest(); warm(); return note(LANGS[mine].hold); }
+  ['me', 'them'].forEach(s => lines[s].send({ realtimeInput: { activityEnd: {} } }));
+  micClose(); tEnd = performance.now(); setState('wait');
+  if (!lines.me.ws && !lines.them.ws) return slowWay(my);
+  watch = setTimeout(() => { if (my === turn && state === 'wait' && !T.win) slowWay(my); }, 7000);     // the live lines stayed silent: the slower way
+}
+function onLive(side, m, my){
+  if (my !== turn || T.slow) return;
+  const L = T[side];
+  if (m.toolCall && m.toolCall.functionCalls) {
+    L.skip = true; L.buf = [];
+    lines[side].send({ toolResponse: { functionResponses: m.toolCall.functionCalls.map(c => ({ id: c.id, name: c.name, response: { result: 'ok' } })) } });
+    return judge(my);
+  }
+  const sc = m.serverContent; if (!sc) return;
+  if (sc.inputTranscription && sc.inputTranscription.text) { L.heard += sc.inputTranscription.text; if (T.win === side || !T.win) showHeard((T[T.win || side].heard || L.heard).trim()); }
+  if (sc.outputTranscription && sc.outputTranscription.text && !L.skip) { L.said += sc.outputTranscription.text; if (T.win === side) showSaid(L.said.trim()); }
+  ((sc.modelTurn && sc.modelTurn.parts) || []).forEach(p => {
+    if (!p.inlineData || !p.inlineData.data || L.skip || state === 'listen') return;
+    const u = bytes(p.inlineData.data), r = hz(p.inlineData.mimeType);
+    if (T.win === side) return playPCM(u, r);
+    if (!T.win) { L.buf.push([u, r]); judge(my); }
+  });
+  if (sc.turnComplete) { L.done = true; lines[side].busy = false; judge(my); }
+}
+// which line speaks: the one with sound, once the other has skipped or ended; if the other says nothing for a moment, the one with sound goes ahead
+function judge(my){
+  if (my !== turn || T.slow) return;
+  if (!T.win) {
+    for (const s of ['me', 'them']) { const o = T[other(s)]; if (T[s].buf.length && (o.skip || (o.done && !o.buf.length))) { win(s); break; } }
+    if (!T.win && (T.me.buf.length || T.them.buf.length) && !pick) pick = setTimeout(() => { pick = null; if (my !== turn || T.win || T.slow) return; win(T.me.buf.length ? 'me' : 'them'); }, 350);
+  }
+  const end = s => T[s].done || T[s].skip;
+  if (T.win && T[T.win].done) { T.done = true; if (!sources.length) finish(); }
+  else if (!T.win && end('me') && end('them')) {
+    clearTimeout(watch);
+    if (state === 'wait') { ['me', 'them'].forEach(s => { if (lines[s].busy) lines[s].close(); }); setState('idle'); note('?'); after(); }
+  }
+}
+function win(side){
+  clearTimeout(pick); pick = null; clearTimeout(watch);
+  T.win = side; T.ms = Math.round(performance.now() - tEnd);
+  const lose = other(side); if (!T[lose].done) lines[lose].close();           // the other line is not needed for this sentence
+  $('dir').textContent = LANGS[langOf(side)].n + ' → ' + LANGS[langOf(other(side))].n;
+  showHeard((T[side].heard || T[lose].heard).trim()); if (T[side].said.trim()) showSaid(T[side].said.trim());
+  setState('speak'); T[side].buf.forEach(b => playPCM(b[0], b[1])); T[side].buf = [];
+}
+function finish(){
+  if (state === 'idle') return;
+  const s = T.win; if (s) { const o = T[s].said.trim(), h = (T[s].heard || T[other(s)].heard).trim();
+    if (o) { items.push({ from: langOf(s), to: langOf(other(s)), heard: h, out: o, at: Date.now(), ms: T.ms, way: T.slow ? 'slow' : 'live' }); if (items.length > 80) items = items.slice(-80); store.set('items', items); } }
+  setState('idle'); vanish(4000); after();
+}
+function after(){ warm(); if (!document.hidden) micOpen().catch(() => {}); }      // ready for the next press
 function stopAll(){
-  turn++; micClose(); stopVoice(); setState('idle');
-  if (wake) { try { wake.release(); } catch(e){} wake = null; }
+  turn++; holding = false; clearTimeout(watch); clearTimeout(pick); pick = null; stopSound();
+  ['me', 'them'].forEach(s => { if (lines[s].busy) lines[s].close(); });
+  setState('idle'); wipe();
 }
-function sendAudio(){
-  const parts = chunks; chunks = []; started = false;
-  micClose();                                   // closed while the answer is made and spoken: full loudness, and it cannot hear itself
-  work({ wav: wavB64(parts) });
-}
-async function work(input){
-  const my = ++turn; setState('busy'); status('Translating…');
-  let r;
-  try { r = await translate(input); }
-  catch(e){
-    if (my !== turn) return;
-    setState('idle');
-    if (e.message === 'badkey') { openSet(true); return status('Gemini did not accept the key.', true); }
-    return status(e.message === 'limit' ? 'Gemini is over its limit for now. Try again in a minute.' : e.message === 'offline' ? 'No internet.' : 'It did not work: ' + e.message, true);
-  }
-  if (my !== turn) return;
-  if (!r || r.lang === 'none' || !r.translation) {
-    if (handsFree && input.wav) return listen();
-    setState('idle'); return status('I did not catch that. Tap and say it again.');
-  }
-  const from = r.lang === theirs ? theirs : mine, to = from === mine ? theirs : mine;
-  const it = { from, to, heard: r.heard, out: r.translation, at: Date.now() };
-  items.push(it); if (items.length > 60) items = items.slice(-60); store.set('items', items);
-  addRow(it); status('');
-  await sayIt(it.out, to, my);
-  if (my !== turn) return;
-  if (handsFree && input.wav) listen(); else { setState('idle'); status(''); }
-}
+
+/* ---------- the slower way, when the live lines are not there: same two voices ---------- */
 async function post(model, body, ms){
-  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 25000);
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 20000);
   let resp;
-  try { resp = await fetch(API + model + ':generateContent', { method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': store.get('key', '') }, body: JSON.stringify(body) }); }
-  catch(e){ throw new Error(navigator.onLine === false ? 'offline' : e.name === 'AbortError' ? 'timeout' : 'offline'); }
+  try { resp = await fetch(REST + model + ':generateContent', { method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key() }, body: JSON.stringify(body) }); }
+  catch(e){ throw new Error('offline'); }
   finally { clearTimeout(t); }
   const j = await resp.json().catch(() => ({}));
   if (!resp.ok) {
@@ -276,142 +372,112 @@ async function post(model, body, ms){
   }
   return j;
 }
-let good = {};                       // the model that answered last time, per kind
-async function translate(input){
+function wavOf(chunks){
+  let n = 0; chunks.forEach(c => n += c.length);
+  const buf = new Uint8Array(44 + n), v = new DataView(buf.buffer), w = (p, t) => { for (let i = 0; i < t.length; i++) buf[p + i] = t.charCodeAt(i); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n, true);
+  let o = 44; chunks.forEach(c => { buf.set(c, o); o += c.length; });
+  return b64(buf);
+}
+async function slowWay(my){
+  if (T.slow || my !== turn) return; T.slow = true; clearTimeout(watch); clearTimeout(pick); pick = null;
+  lines.me.close(); lines.them.close();
   const A = LANGS[mine].e, B = LANGS[theirs].e;
-  const sys = 'You are a live interpreter between ' + A + ' and ' + B + ' for two people talking face to face. ' +
-    'You get what one of them just said. Write it down exactly in the language it was said in, then translate it into the other language: ' +
-    A + ' becomes ' + B + ', ' + B + ' becomes ' + A + '. Translate the meaning the way a person would say it out loud, short and natural. ' +
-    'Never answer or comment on what was said, only translate it. Keep names, numbers, prices, addresses and times exactly. ' +
-    'Use the polite form for strangers (French "vous", Lithuanian "jūs") unless the speaker is clearly informal. ' +
-    'Set lang to "' + mine + '" or "' + theirs + '" for the language that was spoken. ' +
-    'If there is no understandable speech (silence, noise, music, another language you cannot place), set lang to "none" and leave the texts empty. ' +
-    'If it was said in a third language, treat it as ' + A + ' when translating: put the translation in ' + B + ' and lang "' + mine + '".';
-  const parts = [];
-  const last = items.slice(-4);
-  if (last.length) parts.push({ text: 'Earlier in this conversation, for context only:\n' + last.map(i => '- ' + i.heard + ' = ' + i.out).join('\n') });
-  if (input.wav) { parts.push({ inlineData: { mimeType: 'audio/wav', data: input.wav } }); parts.push({ text: 'The recording is what was just said.' }); }
-  else parts.push({ text: 'This was just typed: ' + input.text });
-  const schema = { type: 'OBJECT', properties: { lang: { type: 'STRING', enum: [mine, theirs, 'none'] }, heard: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['lang', 'heard', 'translation'] };
-  const hard = mine === 'lt' || theirs === 'lt' || store.get('qual', 'fast') === 'best';
-  let order = hard ? ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
-  const k = hard ? 'hard' : 'fast'; if (good[k]) order = [good[k]].concat(order.filter(m => m !== good[k]));
-  let lastErr = new Error('no answer');
-  for (const m of order) {
-    const cfg = { temperature: 0.2, maxOutputTokens: 3000, responseMimeType: 'application/json', responseSchema: schema };
-    if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: 'low' };
-    try {
-      const j = await post(m, { systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts }], generationConfig: cfg });
-      const text = (((j.candidates || [])[0] || {}).content || {}).parts;
-      const raw = (text || []).map(p => p.text || '').join('');
-      const a = raw.indexOf('{'), b = raw.lastIndexOf('}');
-      const o = JSON.parse(raw.slice(a, b + 1));
-      good[k] = m;
-      return { lang: o.lang, heard: (o.heard || '').trim(), translation: (o.translation || '').trim() };
-    } catch(e){ lastErr = e; if (e.message === 'badkey' || e.message === 'offline') throw e; }
+  try {
+    if (badKey) throw new Error('badkey');
+    const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. "heard": what was said, written in the language it was said in. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; names, numbers and prices exactly. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech.';
+    const schema = { type: 'OBJECT', properties: { lang: { type: 'STRING', enum: [mine, theirs, 'none'] }, heard: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['lang', 'heard', 'translation'] };
+    const order = (mine === 'lt' || theirs === 'lt') ? ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+    let o = null, err = new Error('no answer');
+    for (const m of order) {
+      const cfg = { temperature: 0.2, maxOutputTokens: 2000, responseMimeType: 'application/json', responseSchema: schema };
+      if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: 'low' };
+      try {
+        const j = await post(m, { systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: wavOf(kept) } }, { text: 'The recording is what was just said.' }] }], generationConfig: cfg });
+        const raw = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
+        o = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); break;
+      } catch(e){ err = e; if (e.message === 'badkey' || e.message === 'offline') throw e; }
+    }
+    if (!o) throw err;
+    if (my !== turn) return;
+    const said = (o.translation || '').trim();
+    if (o.lang === 'none' || !said) { setState('idle'); note('?'); return after(); }
+    const side = o.lang === theirs ? 'them' : 'me';
+    T.win = side; T[side].heard = (o.heard || '').trim(); T[side].said = said;
+    $('dir').textContent = LANGS[langOf(side)].n + ' → ' + LANGS[langOf(other(side))].n; showHeard(T[side].heard); showSaid(said);
+    await speakText(said, langOf(other(side)), other(side), my);
+    if (my !== turn) return;
+    T.done = true; if (!sources.length) finish();
+  } catch(e){
+    if (my !== turn) return;
+    setState('idle'); after();
+    if (e.message === 'badkey') { badKey = false; note('Gemini did not accept the key.'); return openSet(); }
+    note(e.message === 'limit' ? 'Gemini is over its limit for now. Try again in a minute.' : e.message === 'offline' ? 'No internet.' : 'It did not work: ' + e.message);
   }
-  throw lastErr;
 }
-
-/* ---------- sound out ---------- */
-let voices = [], playing = null, sayDone = null;
-function loadVoices(){ try { voices = speechSynthesis.getVoices() || []; } catch(e){ voices = []; } }
-if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
-function phoneVoice(l){
-  if (!voices.length) loadVoices();
-  const all = voices.filter(v => (v.lang || '').toLowerCase().replace('_', '-').startsWith(l));
-  if (!all.length) return null;
-  const want = LANGS[l].b.toLowerCase(), score = v => (/premium|enhanced|siri/i.test(v.name) ? 4 : 0) + ((v.lang || '').toLowerCase().replace('_', '-') === want ? 2 : 0) + (v.localService ? 1 : 0);
-  return all.sort((a, b) => score(b) - score(a))[0];
-}
-function stopVoice(){
-  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch(e){}
-  if (playing) { try { playing.onended = null; playing.stop(); } catch(e){} playing = null; }
-  if (sayDone) { const d = sayDone; sayDone = null; d(); }
-}
-async function sayIt(text, l, my){
-  const mode = store.get('voice', 'auto'); if (mode === 'off' || !text) return;
-  const pv = mode === 'auto' ? phoneVoice(l) : null;
-  if (state !== 'idle' || my === turn) setState('speak');
-  if (pv) return sayPhone(text, l, pv);
-  status('Making the voice…');
-  let buf = null;
-  try { buf = await geminiVoice(text, l); } catch(e){}
-  if (my !== turn) return;
-  status('');
-  if (buf) return playBuf(buf);
-  const any = phoneVoice(l); if (any) return sayPhone(text, l, any);
-  status('No voice for ' + LANGS[l].n + ' right now. Read it on the screen.');
-}
-function sayPhone(text, l, v){
-  return new Promise(res => {
-    const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang || LANGS[l].b; u.rate = 0.95;
-    let done = false; const end = () => { if (done) return; done = true; clearTimeout(guard); sayDone = null; res(); };
-    const guard = setTimeout(end, 4000 + text.length * 110);        // the phone sometimes never reports the end
-    u.onend = end; u.onerror = end; sayDone = end;
-    try { speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(e){ end(); }
-  });
-}
-async function geminiVoice(text, l){
-  const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } } } } };
-  const order = l === 'lt' ? ['gemini-3.8-flash-tts'] : ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];   // the quick voice model has no Lithuanian
-  for (const m of order) {
+async function speakText(text, lang, side, my){
+  const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceFor(side) } } } } };
+  for (const m of (lang === 'lt' ? ['gemini-3.8-flash-tts'] : ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'])) {
     try {
-      const j = await post(m, body, 16000);
-      const parts = ((((j.candidates || [])[0] || {}).content || {}).parts) || [];
-      const bins = []; let mime = '';
-      parts.forEach(p => { if (p.inlineData && p.inlineData.data) { mime = p.inlineData.mimeType || mime; const s = atob(p.inlineData.data), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); bins.push(u); } });
-      if (!bins.length) continue;
-      let n = 0; bins.forEach(b => n += b.length); const all = new Uint8Array(n); let o = 0; bins.forEach(b => { all.set(b, o); o += b.length; });
-      if (/wav/i.test(mime)) return await new Promise((ok, no) => ctx.decodeAudioData(all.buffer, ok, no));
-      const hz = +((/rate=(\d+)/.exec(mime) || [])[1] || 24000), dv = new DataView(all.buffer), len = Math.floor(n / 2);
-      const ab = ctx.createBuffer(1, len, hz), ch = ab.getChannelData(0);
-      for (let i = 0; i < len; i++) ch[i] = dv.getInt16(i * 2, true) / 32768;
-      return ab;
+      const j = await post(m, body, 16000); if (my !== turn) return;
+      const parts = ((((j.candidates || [])[0] || {}).content || {}).parts) || []; let any = false;
+      parts.forEach(p => { if (p.inlineData && p.inlineData.data) { let u = bytes(p.inlineData.data); const mime = p.inlineData.mimeType || '';
+        if (/wav/i.test(mime)) u = u.subarray(44);
+        if (!any) { any = true; T.ms = Math.round(performance.now() - tEnd); setState('speak'); }
+        playPCM(u, hz(mime)); } });
+      if (any) return;
     } catch(e){ if (e.message === 'badkey' || e.message === 'offline') throw e; }
   }
-  return null;
-}
-function playBuf(buf){
-  return new Promise(res => {
-    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
-    const end = () => { if (playing === s) playing = null; sayDone = null; res(); };
-    s.onended = end; sayDone = end; playing = s;
-    if (ctx.state !== 'running') ctx.resume();
-    s.start();
-  });
 }
 
-/* ---------- buttons ---------- */
-$('mic').onclick = () => {
-  unlock();
-  if (state === 'idle') return listen();
-  if (state === 'listen' && started && speech >= 0.2) return sendAudio();     // a second tap sends at once
-  stopAll(); status('');
-};
-$('hf').onclick = () => { handsFree = !handsFree; store.set('hf', handsFree); drawHF(); status(handsFree ? 'Hands-free: it keeps listening after each answer.' : 'One sentence per tap.'); };
-$('mine').onclick = ev => { const l = ev.target.dataset.l; if (!l) return; if (state !== 'idle') stopAll(); mine = l; drawLangs(); };
-$('theirs').onchange = ev => { if (state !== 'idle') stopAll(); theirs = ev.target.value; drawLangs(); };
-$('txt').onkeydown = ev => {
-  if (ev.key !== 'Enter') return; const t = ev.target.value.trim(); if (!t) return;
-  if (!store.get('key', '')) return openSet(true);
-  ev.target.value = ''; ev.target.blur(); unlock(); if (state !== 'idle') stopAll(); work({ text: t });
-};
-function openSet(first){
-  $('key').value = store.get('key', ''); $('voice').value = store.get('voice', 'auto'); $('qual').value = store.get('qual', 'fast');
-  $('set').style.display = 'flex'; if (first) setTimeout(() => $('key').focus(), 50);
+/* ---------- the button: hold to talk, let go to translate ---------- */
+const H = $('hold');
+function down(ev){
+  ev.preventDefault(); unlock();
+  if (holding) return;
+  if (state !== 'idle') stopAll();                 // a press while it speaks or thinks: that stops, the new sentence starts
+  begin();
 }
-$('gear').onclick = () => { if (state !== 'idle') stopAll(); openSet(false); };
-$('set').onclick = ev => { if (ev.target === $('set')) $('set').style.display = 'none'; };
+function up(ev){ if (ev) ev.preventDefault(); if (holding) release(); }
+if (window.PointerEvent) {
+  H.addEventListener('pointerdown', ev => { try { H.setPointerCapture(ev.pointerId); } catch(e){} down(ev); });
+  H.addEventListener('pointerup', up); H.addEventListener('pointercancel', up); H.addEventListener('lostpointercapture', () => { if (holding) release(); });
+} else {
+  H.addEventListener('touchstart', down, { passive: false }); H.addEventListener('touchend', up); H.addEventListener('touchcancel', up);
+  H.addEventListener('mousedown', down); window.addEventListener('mouseup', () => { if (holding) release(); });
+}
+H.addEventListener('contextmenu', ev => ev.preventDefault());
+
+$('mine').onclick = ev => { const l = ev.target.dataset.l; if (!l || l === mine) return; stopAll(); mine = l; relang(); };
+$('theirs').onchange = ev => { stopAll(); theirs = ev.target.value; relang(); };
+function relang(){ lines.me.close(); lines.them.close(); drawLangs(); warm(); }
+function openSet(){
+  $('key').value = key();
+  ['me', 'them'].forEach(s => { const e = $('v-' + s); e.innerHTML = ''; VOICES.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = voiceFor(s); });
+  $('v-them-l').textContent = 'The voice that speaks ' + LANGS[theirs].n; $('v-me-l').textContent = 'The voice that speaks ' + LANGS[mine].n;
+  $('set').style.display = 'flex';
+}
+$('gear').onclick = () => { stopAll(); openSet(); };
 $('save').onclick = () => {
-  store.set('key', $('key').value.trim()); store.set('voice', $('voice').value); store.set('qual', $('qual').value);
-  $('set').style.display = 'none'; status(store.get('key', '') ? 'Ready. Tap the microphone.' : 'A Gemini key is needed.', !store.get('key', ''));
+  store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value);
+  $('set').style.display = 'none'; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
-$('clear').onclick = () => { items = []; store.set('items', items); $('log').innerHTML = '<div id="empty">Tap the microphone and speak.<br>Either of you, in either language.</div>'; $('set').style.display = 'none'; };
-document.addEventListener('visibilitychange', () => { if (document.hidden && state !== 'idle') { stopAll(); status('Stopped. Tap to talk.'); } });
+$('hist').onclick = () => {
+  const l = $('hl'); l.innerHTML = items.length ? '' : '<p>Nothing yet.</p>';
+  items.slice().reverse().forEach(i => { const d = document.createElement('div'); d.className = 'h-row';
+    const a = document.createElement('div'); a.className = 'a'; a.textContent = i.heard; const b = document.createElement('div'); b.className = 'b'; b.textContent = i.out;
+    const c = document.createElement('div'); c.className = 'c'; c.textContent = (LANGS[i.from] || {}).n + ' → ' + (LANGS[i.to] || {}).n + ' · ' + new Date(i.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (i.ms ? ' · voice after ' + (i.ms / 1000).toFixed(1) + ' s' + (i.way === 'slow' ? ' (slow way)' : '') : '');
+    d.append(a, b, c); l.appendChild(d); });
+  $('hs').style.display = 'flex';
+};
+$('clear').onclick = () => { items = []; store.set('items', items); $('hs').style.display = 'none'; };
+document.querySelectorAll('.sheet').forEach(s => { s.onclick = ev => { if (ev.target === s) s.style.display = 'none'; }; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state !== 'idle') stopAll(); micClose(); lines.me.close(); lines.them.close(); } else warm(); });
+setInterval(warm, 60000);
 
-drawLangs(); drawHF(); items.forEach(addRow);
-if (!store.get('key', '')) openSet(true);
+drawLangs();
+if (!key()) openSet(); else warm();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>

@@ -157,13 +157,14 @@ header{display:flex;align-items:center;gap:6px;padding:10px 10px}
     <div class="foot">Talk speaks to Google Gemini straight from this phone. Get the key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. It is stored on this phone only.</div>
     <div class="cap">Voice</div>
     <div class="grp">
+      <div class="row"><span>Speaks</span><select id="fast"><option value="1">At once (phone's voice)</option><option value="0">Natural (Gemini, slower)</option></select></div>
       <div class="row"><span>Loudness</span><select id="loud"><option value="1">Normal</option><option value="2">Loud</option><option value="3">Very loud</option></select></div>
       <div class="row"><span id="v-me-l">Voice</span><select id="v-me"></select></div>
       <div class="row"><span>Live line (trial)</span><input type="checkbox" class="sw" id="live"></div>
       <div class="row"><span>Two voices, one per language</span><input type="checkbox" class="sw" id="dual"></div>
       <div class="row"><span id="v-them-l">Second voice</span><select id="v-them"></select></div>
     </div>
-    <div class="foot">Normally every sentence is written down, checked that it really is in the other language, then spoken. The live line can be quicker when Gemini allows it, but its direction cannot be checked; it is never used with Lithuanian. Two voices needs the live line.</div>
+    <div class="foot">"At once" uses the voice built into this phone: it starts with the first words, with no waiting. Lithuanian is always spoken by Gemini (phones have no Lithuanian voice). A better phone voice: iPhone Settings › Accessibility › Spoken Content › Voices, download an "Enhanced" one. Normally every sentence is written down, checked that it really is in the other language, then spoken. The live line can be quicker when Gemini allows it, but its direction cannot be checked; it is never used with Lithuanian. Two voices needs the live line.</div>
     <div class="cap">Text</div>
     <div class="grp"><div class="row"><span>Full text of both languages</span><input type="checkbox" class="sw" id="full"></div></div>
     <div class="foot">Writes down every word of what was said and of what the voice answered. The first text comes at once; the full text replaces it a moment later.</div>
@@ -388,7 +389,22 @@ function makeFir(){            // keeps only what 16 kHz can carry, so sharp sou
 function unlock(){
   if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; ctx = new C(); }
   if (ctx.state !== 'running') ctx.resume();
+  if (SY && !syOpen) { syOpen = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; SY.speak(u); } catch(e){} }     // (the phone lets a page speak only after a touch)
 }
+/* THE PHONE'S OWN VOICE: it speaks the moment the words are written, nothing is fetched. One fixed voice per language, remembered. */
+const SY = window.speechSynthesis || null;
+let syOpen = false, syBusy = false, syBad = 0, syAll = [], syHold = [];
+function syLoad(){ try { syAll = SY ? SY.getVoices() : []; } catch(e){ syAll = []; } }
+if (SY) { syLoad(); try { SY.addEventListener('voiceschanged', syLoad); } catch(e){ SY.onvoiceschanged = syLoad; } }
+function phoneVoice(lang){
+  if (!SY || syBad >= 2) return null; if (!syAll.length) syLoad();
+  const c = syAll.filter(v => (v.lang || '').replace('_', '-').toLowerCase().split('-')[0] === lang && !/Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Kathy|Ralph|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley/i.test(v.name));
+  if (!c.length) return null;
+  const want = store.get('pv-' + lang, ''), had = c.find(v => v.voiceURI === want); if (had) return had;
+  const sc = v => (/premium/i.test(v.name + v.voiceURI) ? 6 : 0) + (/enhanced/i.test(v.name + v.voiceURI) ? 5 : 0) + (/Samantha|Daniel|Thomas|Am[eé]lie|Audrey|Marie|Anna|Monica|Alice|Google/i.test(v.name) ? 3 : 0) + (v.localService ? 2 : 0) + (/^(fr-FR|en-US|en-GB|de-DE|es-ES|it-IT)$/i.test((v.lang || '').replace('_', '-')) ? 1 : 0);
+  const best = c.slice().sort((a, b) => sc(b) - sc(a))[0]; store.set('pv-' + lang, best.voiceURI); return best;
+}
+const fastVoice = lang => store.get('fast', true) ? phoneVoice(lang) : null;
 function session(t){ try { if (navigator.audioSession) navigator.audioSession.type = t; } catch(e){} }
 function micOpen(){
   if (stream) return Promise.resolve();
@@ -532,7 +548,7 @@ function playPCM(u8, hz){
   const my = playTurn;
   s.onended = () => { if (my !== playTurn) return; sources = sources.filter(z => z !== s); if (!sources.length && T.done) finish(); };
 }
-function stopSound(){ playTurn++; const old = sources; sources = []; playAt = 0; odd = null;
+function stopSound(){ playTurn++; if (SY && syBusy) { syBusy = false; syHold = []; try { SY.cancel(); } catch(e){} } const old = sources; sources = []; playAt = 0; odd = null;
   if (outG && old.length) { const g = outG; outG = null; try { g.gain.setValueAtTime(g.gain.value, ctx.currentTime); g.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.03); } catch(e){} setTimeout(() => { old.forEach(s => { try { s.stop(); } catch(e){} }); try { g.disconnect(); } catch(e){} }, 50); old.forEach(s => { s.onended = null; }); }
   else old.forEach(s => { try { s.onended = null; s.stop(); } catch(e){} }); }
 function bytes(b){ const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
@@ -628,7 +644,7 @@ function endTurn(my){
   if (noLive()) return writtenTurn(my);
   const any = act().some(s => lines[s].ws), up = act().some(s => lines[s].ready), x = X;
   const why0 = noLive() ? 'checked written way' : !any ? (liveOff ? 'live line resting after failing' : 'no live line (' + (lines.me.err || lines.them.err || '?') + ')') : !up ? 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')' : '';
-  written(wavOf(kept)).then(r => {
+  written(wavOf(tight(kept))).then(r => {
     x.r = r; log('written translation ' + (r.ok ? 'ready' : 'failed: ' + r.err) + ' after ' + Math.round(performance.now() - tEnd) + ' ms');
     if (x.my !== turn) return;
     if (T.win && !T.slow) { if (r.ok && r.heard) { x.heard = r.heard; applyX(x); } return; }      // the live line already speaks: only the full text of what was said is taken
@@ -695,6 +711,7 @@ function finish(){
     const snd = capt && capt.bytes > 2000 ? capt : null; capt = null;
     if (o || snd) { const it = { from: langOf(s), to: langOf(other(s)), heard: h, out: o || '(voice only)', at: Date.now(), ms: T.ms, way: T.slow ? 'slow' : 'live', why: T.why };
       addItem(it); keepOrig(it, kept); X.item = it; if (snd) keepSound(it, snd);
+      else if (T.pv && o) voiceBytes(o, it.to, other(s)).then(v => { if (v) { keepSound(it, v); if ($('hs').style.display === 'flex') drawHist(); } });        // (spoken by the phone's voice: the voice for the list is fetched quietly afterwards)
       // what the voice really said, written down in full
       if (snd && fullText() && !T.slow) { const x = X; exact(wavB(snd.parts, snd.bytes, snd.hz)).then(t => { if (!t) return; x.said = t; applyX(x); }); } } }
   setState('idle'); vanish((T.slow ? 12000 : 6000) + Math.min(20000, ((T.win && T[T.win].said) || '').length * 45)); after();
@@ -750,6 +767,14 @@ function wavB(parts, n, hz){
   v.setUint32(24, hz, true); v.setUint32(28, hz * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n, true);
   let o = 44; parts.forEach(c => { buf.set(c, o); o += c.length; });
   return b64(buf);
+}
+// the quiet before the first word and after the last is not sent: less to upload, less for the model to listen through
+function tight(ch){
+  if (ch.length < 8) return ch;
+  const pk = ch.map(u => { let m = 0; for (let i = 1; i < u.length; i += 8) { let a = (u[i] << 8 | u[i - 1]); if (a > 32767) a = 65536 - a; if (a > m) m = a; } return m; });
+  const thr = Math.max(350, Math.max.apply(null, pk) * 0.07); let a = pk.findIndex(v => v >= thr), b = pk.length - 1; if (a < 0) return ch; while (b > a && pk[b] < thr) b--;
+  a = Math.max(0, a - 4); b = Math.min(ch.length, b + 6); if (a || b < ch.length) log('quiet cut off: ' + (ch.length - (b - a)) + ' of ' + ch.length + ' pieces');
+  return ch.slice(a, b);
 }
 function wavOf(chunks){
   let n = 0; chunks.forEach(c => n += c.length);
@@ -864,18 +889,19 @@ let txtStream = true;
 // THE VOICE, piece by piece: the first sentence is sent to the voice model the moment it is written, the rest in larger pieces;
 // all are asked for at once and played in order, each while it is still arriving.
 function speaker(my){
-  const sp = { pieces: [], idx: 0, cut: 0, whole: false, lang: '', side: 'me', any: false, done: null };
+  const sp = { pieces: [], idx: 0, cut: 0, whole: false, lang: '', side: 'me', any: false, done: null, pv: null, chars: 0 };
   sp.finished = new Promise(ok => { sp.done = ok; });
-  sp.set = (lang, side) => { sp.lang = lang; sp.side = side; };
-  sp.reset = () => { sp.pieces.forEach(p => { p.dead = true; }); sp.pieces = []; sp.idx = 0; sp.cut = 0; sp.whole = false; if (sp.any) { stopSound(); sp.any = false; } };
+  sp.set = (lang, side) => { sp.lang = lang; sp.side = side; sp.pv = fastVoice(lang); };
+  sp.reset = () => { sp.pieces.forEach(p => { p.dead = true; }); sp.pieces = []; sp.idx = 0; sp.cut = 0; sp.whole = false; sp.chars = 0; if (sp.any) { stopSound(); sp.any = false; } };
   sp.feed = (text, whole) => {
     if (my !== turn) return;
     for (;;) {
       const rest = text.slice(sp.cut); let n = -1;
       if (whole) n = rest.length;
-      else { const min = sp.pieces.length ? 70 : 14, re = /[.!?…]["»”)]?\s/g; let m; while ((m = re.exec(rest))) { if (m.index + 1 >= min) { n = m.index + m[0].length; break; } } }
+      else { const min = sp.pv ? 10 : sp.pieces.length ? 70 : 14, re = sp.pv ? /[.!?…,;:]["»”)]?\s/g : /[.!?…]["»”)]?\s/g;    // (the phone's voice starts at the first comma already)
+        let m; while ((m = re.exec(rest))) { if (m.index + 1 >= min) { n = m.index + m[0].length; break; } } }
       if (n <= 0) break;
-      const t = rest.slice(0, n).trim(); sp.cut += n; if (t) { const p = { text: t, chunks: [], played: 0, done: false, dead: false }; sp.pieces.push(p); voice(p); }
+      const t = rest.slice(0, n).trim(); sp.cut += n; if (t) { const p = { text: t, chunks: [], played: 0, done: false, dead: false }; sp.pieces.push(p); if (sp.pv) say(p); else voice(p); }
       if (whole) break;
     }
     if (whole) { sp.whole = true; pump(); }
@@ -888,6 +914,22 @@ function speaker(my){
         playPCM(c[0], c[1]); }
       if (p.done) sp.idx++; else break; }
     if (sp.whole && sp.idx >= sp.pieces.length) sp.done();
+  };
+  // the phone's own voice: no waiting at all. If the phone refuses or stays silent, Gemini's voice takes the piece over.
+  const say = p => {
+    const v = sp.pv, u = new SpeechSynthesisUtterance(p.text); u.voice = v; u.lang = v.lang; u.rate = 1.04; u.volume = 1;
+    let started = false;
+    const end = bad => { if (p.ended) return; p.ended = true; clearTimeout(p.tm); clearTimeout(p.t0);
+      if (bad && !p.dead && my === turn && !started) { syBad++; log('the phone\'s voice did not speak (' + bad + '): Gemini\'s voice takes over'); sp.pv = null; try { SY.cancel(); } catch(e){} sp.pieces.slice(sp.pieces.indexOf(p) + 1).forEach(q => { if (!q.done && !q.ended) { q.ended = true; clearTimeout(q.tm); clearTimeout(q.t0); voice(q); } }); return voice(p); }
+      p.done = true; if (!p.dead) pump(); };
+    u.onstart = () => { started = true; clearTimeout(p.t0); syBad = 0; };
+    u.onend = () => end(''); u.onerror = ev => end(/cancel|interrupt/i.test(ev.error || '') ? '' : (ev.error || 'error'));
+    const before = sp.chars; sp.chars += p.text.length;
+    p.t0 = setTimeout(() => { if (!started) end('silent'); }, 2500 + before * 110);            // it never began
+    p.tm = setTimeout(() => end(''), 5000 + sp.chars * 130);                                    // (some phones never report the end)
+    syHold.push(u); syBusy = true; T.pv = true;
+    if (!sp.any) { sp.any = true; T.ms = Math.round(performance.now() - tEnd); log('voice after ' + T.ms + ' ms (phone voice ' + v.name + ')'); setState('speak'); tag(); }
+    try { SY.speak(u); } catch(e){ end('refused'); }
   };
   const voice = async p => {
     const body = { contents: [{ parts: [{ text: p.text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: solo ? voiceFor('me') : voiceFor(sp.side) } } } } };
@@ -919,7 +961,7 @@ function speaker(my){
 async function writtenTurn(my){
   T.slow = true; T.why = 'checked written way';
   const sp = speaker(my); let side = null;
-  const r = await written(wavOf(kept), {
+  const r = await written(wavOf(tight(kept)), {
     heard: t => { if (my === turn) { X.heard = t; showHeard(t); } },
     lang: l => { if (my !== turn) return; side = l === theirs ? 'them' : 'me'; T.win = side; sp.set(langOf(other(side)), other(side)); tag(); },
     said: (t, whole) => { if (my !== turn) return; showSaid(t); sp.feed(t, whole); },
@@ -1009,12 +1051,12 @@ function openSet(){
   $('key').value = key();
   ['me', 'them'].forEach(s => { const e = $('v-' + s); e.innerHTML = ''; VOICES.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = voiceFor(s); });
   $('v-me-l').textContent = 'Voice'; $('v-them-l').textContent = 'Second voice (' + LANGS[theirs].n + ')';
-  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('full').checked = fullText(); $('keep').checked = keepMic();
+  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('fast').value = store.get('fast', true) ? '1' : '0'; $('full').checked = fullText(); $('keep').checked = keepMic();
   $('micnow').textContent = (micName ? 'Now: ' + micName + '. ' : '') + 'An outside microphone (wireless clip-on, headset) is used by itself when it is connected. If the voice is too quiet on the phone speaker with "Stays on", switch it off or use an outside speaker.';
   if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(ds => { const e = $('dev'), cur = store.get('dev', ''); e.innerHTML = '<option value="">Automatic</option>';
     ds.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default').forEach((d, k) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Microphone ' + (k + 1); e.appendChild(o); }); e.value = cur; if (e.value !== cur) e.value = ''; }).catch(() => {}); $('live').checked = !!store.get('live', false);
   const st = l => l.ready ? 'ready' : l.ws ? 'connecting' : 'not open' + (l.err ? ' (' + l.err + ')' : '');
-  $('diag').textContent = 'Version ' + VER + ' · ' + (solo ? 'Live line: ' + st(lines[solo]) : 'Live line to ' + LANGS[theirs].n + ': ' + st(lines.me) + ' · to ' + LANGS[mine].n + ': ' + st(lines.them)) + (liveOff ? ' (resting after ' + liveBad + ' failures)' : '') + ' · worked ' + liveGood + '× this session · setting level ' + lvl + (lastWhy ? ' · last slow way: ' + lastWhy : '');
+  $('diag').textContent = 'Version ' + VER + ' · ' + (solo ? 'Live line: ' + st(lines[solo]) : 'Live line to ' + LANGS[theirs].n + ': ' + st(lines.me) + ' · to ' + LANGS[mine].n + ': ' + st(lines.them)) + (liveOff ? ' (resting after ' + liveBad + ' failures)' : '') + ' · worked ' + liveGood + '× this session · setting level ' + lvl + (lastWhy ? ' · last slow way: ' + lastWhy : '') + ' · phone voice: ' + [mine, theirs].map(l => { const v = fastVoice(l); return l + ' ' + (v ? v.name : 'Gemini'); }).join(', ');
   $('set').style.display = 'flex';
 }
 $('gear').onclick = () => { tableOff(); openSet(); stopAll(); };
@@ -1026,7 +1068,7 @@ $('m-log').onclick = () => { $('ms').style.display = 'none'; logStart(); };
 $('key').addEventListener('input', () => { const k = $('key').value.trim(); if (k.length >= 20) store.set('key', k); });
 $('save').onclick = () => {
   if ($('key').value.trim()) store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode() || $('dev').value !== store.get('dev', '') || $('keep').checked !== keepMic()) { store.set('mic', $('mic').value); store.set('dev', $('dev').value); store.set('keep', $('keep').checked); micClose(); }
-  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('full', $('full').checked); store.set('live', $('live').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
+  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('fast', $('fast').value === '1'); store.set('full', $('full').checked); store.set('live', $('live').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
 $('report').onclick = () => {
   const txt = 'TALK REPORT\n' + $('diag').textContent + '\n' + navigator.userAgent + '\n' + LOG.join('\n');
@@ -1063,7 +1105,7 @@ setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
 // a newer version of the page is taken at once when the app is opened or brought back (only while nothing is going on)
-const VER = '24';
+const VER = '25';
 function fresh(){ fetch('v.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER && state === 'idle' && sessionStorage.getItem('talk.tried') !== v) { sessionStorage.setItem('talk.tried', v); location.reload(); } }).catch(() => {}); }
 fresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}

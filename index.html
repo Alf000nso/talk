@@ -495,7 +495,7 @@ async function post(model, body, ms){
   const j = await resp.json().catch(() => ({}));
   if (!resp.ok) {
     const msg = (j.error && j.error.message) || ('error ' + resp.status);
-    if ((resp.status === 400 && /api key/i.test(msg)) || resp.status === 401 || resp.status === 403) throw new Error('badkey');
+    if (/api[ _]key|API_KEY_INVALID|unauthenticated/i.test(msg) || resp.status === 401) throw new Error('badkey');
     throw new Error(resp.status === 429 ? 'limit' : msg.slice(0, 140));
   }
   return j;
@@ -513,7 +513,6 @@ async function slowWay(my, why){
   lines.me.close(); lines.them.close();
   const A = LANGS[mine].e, B = LANGS[theirs].e;
   try {
-    if (badKey) throw new Error('badkey');
     const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. "heard": what was said, written in the language it was said in. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; everything is translated at full strength, also swearing, insults and vulgar words, never softened or left out; slang and idioms are understood by their meaning and given back as the matching everyday slang of the other language, never word for word; names, numbers and prices exactly. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech.';
     const schema = { type: 'OBJECT', properties: { lang: { type: 'STRING', enum: [mine, theirs, 'none'] }, heard: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['lang', 'heard', 'translation'] };
     const order = ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
@@ -540,7 +539,7 @@ async function slowWay(my, why){
   } catch(e){
     if (my !== turn) return;
     setState('idle'); after();
-    if (e.message === 'badkey') { badKey = false; note('Gemini did not accept the key.'); return openSet(); }
+    if (e.message === 'badkey') { badKey = false; return note('Gemini did not accept the key. Check it in settings.'); }
     note(e.message === 'limit' ? 'Gemini is over its limit for now. Try again in a minute.' : e.message === 'offline' ? 'No internet.' : 'It did not work: ' + e.message);
   }
 }
@@ -590,8 +589,9 @@ function openSet(){
   $('set').style.display = 'flex';
 }
 $('gear').onclick = () => { openSet(); stopAll(); };
+$('key').addEventListener('input', () => { const k = $('key').value.trim(); if (k.length >= 20) store.set('key', k); });
 $('save').onclick = () => {
-  store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode()) { store.set('mic', $('mic').value); micClose(); }
+  if ($('key').value.trim()) store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode()) { store.set('mic', $('mic').value); micClose(); }
   $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
 $('report').onclick = () => {
@@ -613,11 +613,12 @@ function drawHist(){
 $('hist').onclick = () => { drawHist(); $('hs').style.display = 'flex'; };
 $('hs-done').onclick = () => { $('hs').style.display = 'none'; };
 $('clear').onclick = () => { if (!items.length || !confirm('Delete everything in the list?')) return; items = []; store.set('items', items); drawHist(); };
-document.querySelectorAll('.sheet').forEach(s => { s.onclick = ev => { if (ev.target === s) s.style.display = 'none'; }; });
+document.querySelectorAll('.sheet').forEach(s => { s.onclick = ev => { if (ev.target !== s) return; if (s.id === 'set') $('save').onclick(); else s.style.display = 'none'; }; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state !== 'idle') stopAll(); micClose(); lines.me.close(); lines.them.close(); } else { warm(); if (ctx && key()) micOpen().catch(() => {}); } });
 setInterval(warm, 60000);
 
 drawLangs();
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
 if (!key()) openSet(); else warm();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

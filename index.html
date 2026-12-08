@@ -153,7 +153,7 @@ function appear(){ clearTimeout(fade); $('stage').classList.remove('gone'); }
 function wipe(){ clearTimeout(fade); words($('heard'), ''); words($('said'), ''); $('dir').textContent = ''; $('stage').classList.remove('gone'); }
 function vanish(after){ clearTimeout(fade); fade = setTimeout(() => { $('stage').classList.add('gone'); fade = setTimeout(wipe, 950); }, after); }
 function note(text){ wipe(); showSaid(text, true); vanish(5000); }
-function tag(){ const s = T.win; if (!s) return; $('dir').textContent = LANGS[langOf(s)].n + ' → ' + LANGS[langOf(other(s))].n + (T.ms ? ' · ' + (T.ms / 1000).toFixed(1) + ' s' : '') + (T.slow ? ' · slow way' + (T.why ? ': ' + T.why : '') : ''); }
+function tag(){ const s = T.win; if (!s) return; $('dir').textContent = (solo ? LANGS[mine].n + ' ⇄ ' + LANGS[theirs].n : LANGS[langOf(s)].n + ' → ' + LANGS[langOf(other(s))].n) + (T.ms ? ' · ' + (T.ms / 1000).toFixed(1) + ' s' : '') + (T.slow ? ' · slow way' + (T.why ? ': ' + T.why : '') : ''); }
 function setState(s){ state = s; $('hold').className = s === 'idle' ? '' : s; }
 function drawLangs(){
   document.querySelectorAll('#mine button').forEach(b => b.classList.toggle('on', b.dataset.l === mine));
@@ -180,44 +180,69 @@ function rules(from, to){
     '- Listen closely. People speak fast, quietly, with accents, from a step away, in streets, shops and cafes. Catch every word, also the first and the last one; when a word is unclear, take the one that fits the sentence and the conversation so far. Never drop a part of the sentence.\n' +
     '- Pronounce everything as a native ' + T + ' speaker: native ' + T + ' sounds, stress and rhythm, clear, at a natural pace.';
 }
+// one line doing both directions with one voice: only used when Gemini lets just one live line open
+function rulesBoth(){
+  const A = LANGS[mine].e, B = LANGS[theirs].e;
+  return rules(mine, theirs).split('\n').filter(l => l.indexOf('`skip`') < 0 && l.indexOf('You speak ONLY') < 0).join('\n')
+    .replace('You interpret in ONE direction only: from ' + A + ' into ' + B + '.', 'You interpret in both directions.')
+    .replace("- When you hear " + A + ": say the same thing in " + B, "- When you hear " + A + ": say the same thing in " + B + ". When you hear " + B + ": say the same thing in " + A + ". Always the OTHER language than the one you heard, never the same one")
+    + '\n- When there is no understandable speech, stay silent.';
+}
+// Gemini may refuse a setting of the live line. Then the line is opened again with less: 0 all, 1 no "do not think", 2 no language code, 3 the plain voice.
+let lvl = store.get('lv', 0), solo = null, badKey = false, lastWhy = store.get('why', '');
 class Line {
-  constructor(side){ this.side = side; this.ws = null; this.ready = false; this.q = []; this.at = 0; this.busy = false; this.old = false; this.ctx = false; this.err = ''; this.onmsg = null; this.onfail = null; }
-  open(){
+  constructor(side){ this.side = side; this.ws = null; this.ready = false; this.q = []; this.at = 0; this.busy = false; this.old = false; this.ctx = false; this.err = ''; this.dead = 0; this.onmsg = null; this.onfail = null; }
+  open(keep){
+    const q0 = keep ? this.q : [];
     this.close();
-    const from = langOf(this.side), to = langOf(other(this.side)), ws = new WebSocket(LIVE + encodeURIComponent(key()));
-    this.ws = ws; this.at = Date.now(); this.ctx = false; ws.binaryType = 'arraybuffer';
-    const quick = store.get('quick', 1) === 1; this.quick = quick;
-    const gen = { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceFor(other(this.side)) } }, languageCode: LANGS[to].b } };
-    if (quick) gen.thinkingConfig = { thinkingBudget: 0 };
-    ws.onopen = () => ws.send(JSON.stringify({ setup: { model: LIVE_MODEL,
-      generationConfig: gen,
-      systemInstruction: { parts: [{ text: rules(from, to) }] },
-      tools: [{ functionDeclarations: [{ name: 'skip', description: 'Call this instead of speaking when the speech was already in ' + LANGS[to].e + ' or there was no understandable speech.', parameters: { type: 'OBJECT', properties: { why: { type: 'STRING' } } } }] }],
+    const from = langOf(this.side), to = langOf(other(this.side)), ws = new WebSocket(LIVE + encodeURIComponent(key())), my = lvl, both = solo === this.side;
+    this.ws = ws; this.q = q0; this.at = Date.now(); this.ctx = false; ws.binaryType = 'arraybuffer';
+    const speech = { voiceConfig: { prebuiltVoiceConfig: { voiceName: my >= 3 ? 'Charon' : voiceFor(other(this.side)) } } };
+    if (my < 2 && !both) speech.languageCode = LANGS[to].b;
+    const gen = { responseModalities: ['AUDIO'], speechConfig: speech };
+    if (my < 1) gen.thinkingConfig = { thinkingBudget: 0 };
+    const setup = { model: LIVE_MODEL, generationConfig: gen,
+      systemInstruction: { parts: [{ text: both ? rulesBoth() : rules(from, to) }] },
       inputAudioTranscription: {}, outputAudioTranscription: {},
-      realtimeInputConfig: { automaticActivityDetection: { disabled: true } } } }));
+      realtimeInputConfig: { automaticActivityDetection: { disabled: true } } };
+    if (!both) setup.tools = [{ functionDeclarations: [{ name: 'skip', description: 'Call this instead of speaking when the speech was already in ' + LANGS[to].e + ' or there was no understandable speech.', parameters: { type: 'OBJECT', properties: { why: { type: 'STRING' } } } }] }];
+    ws.onopen = () => ws.send(JSON.stringify({ setup }));
     ws.onmessage = ev => {
       if (this.ws !== ws) return;
       let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data)); } catch(e){ return; }
-      if (m.setupComplete) { this.ready = true; this.err = ''; if (!quick) quickOff = true; const q = this.q; this.q = []; q.forEach(x => ws.send(x)); return; }
+      if (m.setupComplete) { this.ready = true; this.err = ''; this.dead = 0; store.set('lv', lvl); const q = this.q; this.q = []; q.forEach(x => ws.send(x)); return; }
       if (m.goAway) this.old = true;
       if (this.onmsg) this.onmsg(m);
     };
     ws.onclose = ev => {
       if (this.ws !== ws) return;
-      const never = !this.ready, q = this.q; this.err = ((ev.code || '') + ' ' + (ev.reason || '')).trim().slice(0, 120) || 'closed';
-      this.ws = null; this.ready = false; this.busy = false; this.q = [];
-      if (/api key/i.test(ev.reason || '')) badKey = true;
-      else if (never && quick && !quickTried) { quickTried = true; store.set('quick', 0); this.open(); q.forEach(x => this.ws && this.q.push(x)); return; }   // refused with the quick setting: once more without it
+      const never = !this.ready, said = (ev.reason || '').trim();
+      this.err = ((ev.code || '') + ' ' + said).trim().slice(0, 140) || 'closed';
+      this.ws = null; this.ready = false; this.busy = false;
+      if (/api key/i.test(said)) badKey = true;
+      else if (never && (said || ev.code === 1007)) {                     // Gemini answered and refused (a dropped connection has no reason and is not counted)
+        const o = lines[other(this.side)];
+        if (/quota|exhaust|concurrent|limit|too many/i.test(said) && (o.ready || (o.ws && !o.dead))) { this.dead = Date.now(); this.q = []; goSolo(other(this.side)); }
+        else if (my < lvl) return this.open(true);                         // the other line already found a setting that is refused
+        else if (lvl < 3) { lvl++; return this.open(true); }
+        else { this.dead = Date.now(); this.q = []; if (o.ready) goSolo(other(this.side)); }
+      }
+      this.q = [];
       if (this.onfail) this.onfail();
     };
     ws.onerror = () => {};
   }
   close(){ const w = this.ws; this.ws = null; this.ready = false; this.busy = false; this.old = false; this.q = []; if (w) { try { w.close(); } catch(e){} } }
-  fresh(){ if (!this.ws || this.busy || this.old || Date.now() - this.at > 480000) this.open(); }   // a new line when there is none, it is mid-answer, or it is older than 8 minutes
+  fresh(){                                                                  // a new line when there is none, it is mid-answer, or it is older than 8 minutes
+    if (solo && solo !== this.side) return;
+    if (this.dead && Date.now() - this.dead < 60000) return;
+    if (!this.ws || this.busy || this.old || Date.now() - this.at > 480000) this.open();
+  }
   send(o){ const s = JSON.stringify(o); if (this.ready && this.ws) this.ws.send(s); else if (this.ws) this.q.push(s); }
 }
 const lines = { me: new Line('me'), them: new Line('them') };
-let badKey = false, quickTried = false, quickOff = false;
+const act = () => solo ? [solo] : ['me', 'them'];
+function goSolo(side){ if (solo) return; solo = side; lines[other(side)].close(); if (state === 'idle') lines[side].open(); else lines[side].old = true; }
 function warm(){ if (key() && state === 'idle' && !document.hidden) { lines.me.fresh(); lines.them.fresh(); } }
 
 /* ---------- sound in: the microphone stays ready between sentences, so a press starts at once ---------- */
@@ -263,7 +288,7 @@ function micClose(){
 }
 function micRest(){ clearTimeout(micIdle); micIdle = setTimeout(() => { if (state === 'idle') micClose(); }, MIC_IDLE); }
 function b64(u8){ let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(bin); }
-function sendAudio(u8){ const m = { realtimeInput: { audio: { data: b64(u8), mimeType: 'audio/pcm;rate=16000' } } }; lines.me.send(m); lines.them.send(m); }
+function sendAudio(u8){ const m = { realtimeInput: { audio: { data: b64(u8), mimeType: 'audio/pcm;rate=16000' } } }; act().forEach(s => lines[s].send(m)); }
 function onAudio(ev){
   const x = ev.inputBuffer.getChannelData(0), n = x.length, step = rate / 16000, out = [];
   const buf = new Float32Array(TAPS + n); buf.set(hist); buf.set(x, TAPS); hist = buf.slice(n);
@@ -278,28 +303,32 @@ function onAudio(ev){
   }
   rpos -= n;
   const u8 = new Uint8Array(new Int16Array(out).buffer);
-  if (!rec) { pre.push(u8); if (pre.length > PRE) pre.shift(); return; }                   // the last half second before the press is kept
+  if (!rec) { if (state === 'wait' || state === 'speak') { pre = []; return; } pre.push(u8); if (pre.length > PRE) pre.shift(); return; }   // (its own voice from the speaker is never kept)                   // the last half second before the press is kept
   kept.push(u8); sendAudio(u8);                                                            // sent while you speak: the answer can start the moment you let go
   $('hold').querySelector('i').style.transform = 'scale(' + (1 + Math.min(0.25, peak * 0.5)) + ')';
   if (state === 'listen' && performance.now() / 1000 - tListen >= MAX_LEN) release();
 }
 
 /* ---------- sound out ---------- */
-let playAt = 0, sources = [], odd = null, playTurn = 0;
+let playAt = 0, sources = [], odd = null, playTurn = 0, outG = null;
 function playPCM(u8, hz){
   if (odd) { const j = new Uint8Array(odd.length + u8.length); j.set(odd); j.set(u8, odd.length); u8 = j; odd = null; }
   if (u8.length % 2) { odd = u8.slice(u8.length - 1); u8 = u8.subarray(0, u8.length - 1); }
   const n = u8.length / 2; if (!n) return;
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.length), buf = ctx.createBuffer(1, n, hz || 24000), ch = buf.getChannelData(0);
   for (let i = 0; i < n; i++) ch[i] = dv.getInt16(i * 2, true) / 32768;
-  const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+  if (!outG) { outG = ctx.createGain(); outG.connect(ctx.destination); }
+  outG.gain.cancelScheduledValues(0); outG.gain.value = 1;
+  const s = ctx.createBufferSource(); s.buffer = buf; s.connect(outG);
   if (ctx.state !== 'running') ctx.resume();
   const t = Math.max(ctx.currentTime + (sources.length ? 0.01 : 0.04), playAt);
   s.start(t); playAt = t + buf.duration; sources.push(s);
   const my = playTurn;
   s.onended = () => { if (my !== playTurn) return; sources = sources.filter(z => z !== s); if (!sources.length && T.done) finish(); };
 }
-function stopSound(){ playTurn++; sources.forEach(s => { try { s.onended = null; s.stop(); } catch(e){} }); sources = []; playAt = 0; odd = null; }
+function stopSound(){ playTurn++; const old = sources; sources = []; playAt = 0; odd = null;
+  if (outG && old.length) { const g = outG; outG = null; try { g.gain.setValueAtTime(1, ctx.currentTime); g.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.03); } catch(e){} setTimeout(() => { old.forEach(s => { try { s.stop(); } catch(e){} }); try { g.disconnect(); } catch(e){} }, 50); old.forEach(s => { s.onended = null; }); }
+  else old.forEach(s => { try { s.onended = null; s.stop(); } catch(e){} }); }
 function bytes(b){ const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
 function hz(mime){ return +((/rate=(\d+)/.exec(mime || '') || [])[1] || 24000); }
 
@@ -311,6 +340,7 @@ function begin(){
   const my = ++turn; holding = true;
   T = { win: null, done: false, slow: false, why: '', ms: 0, me: { heard: '', said: '', buf: [], skip: false, done: false }, them: { heard: '', said: '', buf: [], skip: false, done: false } };
   kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe();
+  if (solo) { T[other(solo)].skip = true; T[other(solo)].done = true; }
   ['me', 'them'].forEach(s => { const l = lines[s]; l.fresh(); l.onmsg = m => onLive(s, m, my); l.onfail = () => { if (my === turn && state === 'wait' && !T.win) { T[s].done = true; if (!lines.me.ws && !lines.them.ws) slowWay(my, 'live line dropped (' + (l.err || '?') + ')'); else judge(my); } }; });
   if (stream) return listenNow();
   setState('open');
@@ -320,7 +350,7 @@ function begin(){
 function listenNow(){
   clearTimeout(micIdle);
   const last = items.slice(-6).map(i => '- (' + LANGS[i.from].e + ') ' + i.heard + '  =  (' + LANGS[i.to].e + ') ' + i.out).join('\n');
-  ['me', 'them'].forEach(s => { const l = lines[s];
+  act().forEach(s => { const l = lines[s];
     // a new line is told what was said so far: names and the subject are then heard right
     if (!l.ctx && last) l.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: 'The conversation so far, only so that you know the subject and the names (do not translate or answer this):\n' + last }] }], turnComplete: false } });
     l.ctx = true; l.busy = true; l.send({ realtimeInput: { activityStart: {} } }); });
@@ -340,11 +370,12 @@ function release(){
 }
 function endTurn(my){
   rec = false;
-  ['me', 'them'].forEach(s => lines[s].send({ realtimeInput: { activityEnd: {} } }));
-  micClose(); tEnd = performance.now();
+  act().forEach(s => lines[s].send({ realtimeInput: { activityEnd: {} } }));
+  if (micMode() === 'close') micClose(); else micRest();
+  tEnd = performance.now();
   const up = lines.me.ready || lines.them.ready;
   if (!lines.me.ws && !lines.them.ws) return slowWay(my, 'no live line (' + (lines.me.err || lines.them.err || '?') + ')');
-  watch = setTimeout(() => { if (my === turn && state === 'wait' && !T.win) slowWay(my, up ? 'live line silent' : 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')'); }, up ? 3500 : 1500);     // the live lines stayed silent: the slower way
+  watch = setTimeout(() => { if (my === turn && state === 'wait' && !T.win) slowWay(my, up ? 'live line silent' : 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')'); }, up ? 6000 : 1500);     // the live lines stayed silent: the slower way
 }
 function onLive(side, m, my){
   if (my !== turn || T.slow) return;
@@ -382,7 +413,7 @@ function judge(my){
 function win(side){
   clearTimeout(pick); pick = null; clearTimeout(watch);
   T.win = side; T.ms = Math.round(performance.now() - tEnd);
-  const lose = other(side); if (!T[lose].done) lines[lose].close();           // the other line is not needed for this sentence
+  const lose = other(side); if (!T[lose].done && !solo) lines[lose].close();           // the other line is not needed for this sentence
   tag();
   showHeard((T[side].heard || T[lose].heard).trim()); if (T[side].said.trim()) showSaid(T[side].said.trim());
   setState('speak'); T[side].buf.forEach(b => playPCM(b[0], b[1])); T[side].buf = [];
@@ -390,10 +421,10 @@ function win(side){
 function finish(){
   if (state === 'idle') return;
   const s = T.win; if (s) { const o = T[s].said.trim(), h = (T[s].heard || T[other(s)].heard).trim();
-    if (o) { items.push({ from: langOf(s), to: langOf(other(s)), heard: h, out: o, at: Date.now(), ms: T.ms, way: T.slow ? 'slow' : 'live' }); if (items.length > 80) items = items.slice(-80); store.set('items', items); } }
-  setState('idle'); vanish(4000); after();
+    if (o) { items.push({ from: langOf(s), to: langOf(other(s)), heard: h, out: o, at: Date.now(), ms: T.ms, way: T.slow ? 'slow' : 'live', why: T.why }); if (items.length > 80) items = items.slice(-80); store.set('items', items); } }
+  setState('idle'); vanish(T.slow ? 12000 : 4000); after();
 }
-function after(){ warm(); if (!document.hidden) micOpen().catch(() => {}); }      // ready for the next press
+function after(){ warm(); if (!document.hidden && !stream) setTimeout(() => { if (state === 'idle' && !document.hidden) micOpen().catch(() => {}); }, 600); }   // (after the last sound is really out of the speaker)      // ready for the next press
 function stopAll(){
   turn++; holding = false; rec = false; clearTimeout(tailT); clearTimeout(watch); clearTimeout(pick); pick = null; stopSound();
   ['me', 'them'].forEach(s => { if (lines[s].busy) lines[s].close(); });
@@ -424,14 +455,14 @@ function wavOf(chunks){
   return b64(buf);
 }
 async function slowWay(my, why){
-  if (T.slow || my !== turn) return; T.slow = true; T.why = why || ''; clearTimeout(watch); clearTimeout(pick); pick = null;
+  if (T.slow || my !== turn) return; T.slow = true; T.why = why || ''; lastWhy = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' ' + T.why; store.set('why', lastWhy); clearTimeout(watch); clearTimeout(pick); pick = null;
   lines.me.close(); lines.them.close();
   const A = LANGS[mine].e, B = LANGS[theirs].e;
   try {
     if (badKey) throw new Error('badkey');
     const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. "heard": what was said, written in the language it was said in. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; everything is translated at full strength, also swearing, insults and vulgar words, never softened or left out; slang and idioms are understood by their meaning and given back as the matching everyday slang of the other language, never word for word; names, numbers and prices exactly. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech.';
     const schema = { type: 'OBJECT', properties: { lang: { type: 'STRING', enum: [mine, theirs, 'none'] }, heard: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['lang', 'heard', 'translation'] };
-    const order = (mine === 'lt' || theirs === 'lt') ? ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+    const order = ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
     let o = null, err = new Error('no answer');
     for (const m of order) {
       const cfg = { temperature: 0.2, maxOutputTokens: 2000, responseMimeType: 'application/json', responseSchema: schema };
@@ -494,26 +525,26 @@ H.addEventListener('contextmenu', ev => ev.preventDefault());
 
 $('mine').onclick = ev => { const l = ev.target.dataset.l; if (!l || l === mine) return; stopAll(); mine = l; relang(); };
 $('theirs').onchange = ev => { stopAll(); theirs = ev.target.value; relang(); };
-function relang(){ lines.me.close(); lines.them.close(); drawLangs(); warm(); }
+function relang(){ solo = null; lines.me.close(); lines.them.close(); drawLangs(); warm(); }
 function openSet(){
   $('key').value = key();
   ['me', 'them'].forEach(s => { const e = $('v-' + s); e.innerHTML = ''; VOICES.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = voiceFor(s); });
   $('v-them-l').textContent = 'The voice that speaks ' + LANGS[theirs].n; $('v-me-l').textContent = 'The voice that speaks ' + LANGS[mine].n;
   $('mic').value = micMode();
   const st = l => l.ready ? 'ready' : l.ws ? 'connecting' : 'not open' + (l.err ? ' (' + l.err + ')' : '');
-  $('diag').textContent = 'Live line to ' + LANGS[theirs].n + ': ' + st(lines.me) + ' · to ' + LANGS[mine].n + ': ' + st(lines.them) + ' · quick setting: ' + (store.get('quick', 1) === 1 ? 'on' : 'refused by Gemini, off');
+  $('diag').textContent = 'Live line to ' + LANGS[theirs].n + ': ' + st(lines.me) + ' · to ' + LANGS[mine].n + ': ' + st(lines.them) + ' · setting level ' + lvl + (solo ? ' · ONE line for both ways' : '') + (lastWhy ? ' · last slow way: ' + lastWhy : '');
   $('set').style.display = 'flex';
 }
 $('gear').onclick = () => { openSet(); stopAll(); };
 $('save').onclick = () => {
   store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode()) { store.set('mic', $('mic').value); micClose(); }
-  $('set').style.display = 'none'; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
+  $('set').style.display = 'none'; solo = null; lines.me.dead = lines.them.dead = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
 $('hist').onclick = () => {
   const l = $('hl'); l.innerHTML = items.length ? '' : '<p>Nothing yet.</p>';
   items.slice().reverse().forEach(i => { const d = document.createElement('div'); d.className = 'h-row';
     const a = document.createElement('div'); a.className = 'a'; a.textContent = i.heard; const b = document.createElement('div'); b.className = 'b'; b.textContent = i.out;
-    const c = document.createElement('div'); c.className = 'c'; c.textContent = (LANGS[i.from] || {}).n + ' → ' + (LANGS[i.to] || {}).n + ' · ' + new Date(i.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (i.ms ? ' · voice after ' + (i.ms / 1000).toFixed(1) + ' s' + (i.way === 'slow' ? ' (slow way)' : '') : '');
+    const c = document.createElement('div'); c.className = 'c'; c.textContent = (LANGS[i.from] || {}).n + ' → ' + (LANGS[i.to] || {}).n + ' · ' + new Date(i.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (i.ms ? ' · voice after ' + (i.ms / 1000).toFixed(1) + ' s' + (i.way === 'slow' ? ' (slow way: ' + (i.why || '?') + ')' : '') : '');
     d.append(a, b, c); l.appendChild(d); });
   $('hs').style.display = 'flex';
 };

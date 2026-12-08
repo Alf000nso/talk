@@ -11,4 +11,4 @@ if ! git remote | grep -q origin; then
 else
   git push -q origin main
 fi
-echo "Open on the phone in a minute or two:  https://alf000nso.github.io/talk/"
+gh api repos/Alf000nso/talk/pages -q .html_url 2>/dev/null && echo "is the address for the phone (ready in a minute or two)" || echo "Pushed. No web address yet: GitHub Pages is not on for this repo."

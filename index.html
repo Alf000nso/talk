@@ -95,6 +95,11 @@ body.long #hold svg{width:44px;height:44px}
 .h-row .x:active{opacity:.5}
 .h-row .x{width:36px}
 .h-row .x.t svg{stroke:var(--tint)}
+.h-row .x.s svg{stroke:var(--txt3)}
+.h-row .x.s.on svg{stroke:var(--amber);fill:var(--amber)}
+.h-row .x{width:32px}
+.h-row{gap:4px;padding-right:6px}
+.h-row .m{margin-right:6px}
 .none{color:var(--txt2);text-align:center;padding:40px 0}
 </style>
 </head>
@@ -140,7 +145,7 @@ body.long #hold svg{width:44px;height:44px}
 </div></div>
 <div class="sheet" id="hs"><div class="box">
   <div class="bar"><button class="l" id="clear">Clear all</button>What was said<button id="hs-done">Done</button></div>
-  <div class="body"><div class="grp" id="hl"></div><div class="none" id="hn">Nothing yet.</div><div class="foot" id="hf">The voice of the last 10 sentences is kept on this phone: play it or save it. Older voices are deleted by themselves; the text stays.</div></div>
+  <div class="body"><div class="grp" id="hl"></div><div class="none" id="hn">Nothing yet.</div><div class="foot" id="hf">Voices are kept on this phone for 7 days: play or save the ones you want. After a week a voice is deleted by itself; the text stays. A star keeps a sentence and its voice for good, at the top of the list, ready to play anywhere, also without internet.</div></div>
 </div></div>
 <script>
 'use strict';
@@ -198,7 +203,7 @@ function appear(){ clearTimeout(fade); $('stage').classList.remove('gone'); }
 function wipe(){ stageTurn = -1; clearTimeout(fade); words($('heard'), ''); words($('said'), ''); $('dir').textContent = ''; $('stage').classList.remove('gone'); document.body.classList.remove('long'); }
 function vanish(after){ clearTimeout(fade); fade = setTimeout(() => { $('stage').classList.add('gone'); fade = setTimeout(wipe, 950); }, after); }
 function note(text){ wipe(); showSaid(text, true); vanish(5000); }
-function tag(){ const s = T.win; if (!s) return; $('why').textContent = T.slow ? 'slow way: ' + (T.why || '?') : ''; $('dir').textContent = (solo ? LANGS[mine].n + ' ⇄ ' + LANGS[theirs].n : LANGS[langOf(s)].n + ' → ' + LANGS[langOf(other(s))].n) + (T.ms ? ' · ' + (T.ms / 1000).toFixed(1) + ' s' : '') + (T.slow ? ' · slow way' + (T.why ? ': ' + T.why : '') : ''); }
+function tag(){ const s = T.win; if (!s) return; $('why').textContent = T.slow ? 'slow way: ' + (T.why || '?') : ''; $('dir').textContent = (solo ? LANGS[mine].n + ' ⇄ ' + LANGS[theirs].n : LANGS[langOf(s)].n + ' → ' + LANGS[langOf(other(s))].n) + (T.ms ? ' · ' + (T.ms / 1000).toFixed(1) + ' s' : ''); }
 function setState(s){ state = s; $('hold').className = s === 'idle' ? '' : s; }
 function drawLangs(){
   document.querySelectorAll('#mine button').forEach(b => b.classList.toggle('on', b.dataset.l === mine));
@@ -249,7 +254,7 @@ function rulesBoth(){
     '- When there is no understandable speech, stay silent.';
 }
 // Gemini may refuse a setting of the live line. Then the line is opened again with less: 0 all, 1 no "do not think", 2 no language code, 3 the plain voice.
-let lvl = Math.max(1, store.get('lv', 1)), badKey = false, lastWhy = store.get('why', '');
+let lvl = Math.max(1, store.get('lv', 1)), badKey = false, lastWhy = store.get('why', ''), liveGood = 0, liveBad = 0, liveOff = 0;
 // ONE live line for both directions is the normal way now: it is the exact set-up that is known to work with this key in the car app.
 // Two lines (one voice per language) is a switch in settings.
 let solo = store.get('dual', false) ? null : 'me';
@@ -310,6 +315,7 @@ class Line {
   close(){ const w = this.ws; this.ws = null; this.ready = false; this.busy = false; this.old = false; this.q = []; if (w) { try { w.close(); } catch(e){} } }
   fresh(){                                                                  // a new line when there is none, it is mid-answer, or it is older than 8 minutes
     if (solo && solo !== this.side) return;
+    if (liveOff) { if (Date.now() - liveOff < 600000) return; liveOff = 0; liveBad = 0; }      // after three failures in a row the live line rests 10 minutes, then is tried again
     if (this.dead && Date.now() - this.dead < 60000) return;
     if (!this.ws || this.busy || this.old || Date.now() - this.at > 480000) this.open();
   }
@@ -410,8 +416,8 @@ function stopSound(){ playTurn++; const old = sources; sources = []; playAt = 0;
 function bytes(b){ const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
 function hz(mime){ return +((/rate=(\d+)/.exec(mime || '') || [])[1] || 24000); }
 
-/* ---------- the spoken translations of the last 10 sentences are kept on the phone, to play again or save; older ones are deleted ---------- */
-const KEEP_SOUND = 10; let capt = null, dbP = null;
+/* ---------- the spoken translations of the last 7 days are kept on the phone, to play again or save; older ones are deleted ---------- */
+const KEEP_DAYS = 7, KEEP_MAX = 400; let capt = null, dbP = null;
 function db(){ return dbP || (dbP = new Promise((ok, no) => { const r = indexedDB.open('talk', 1); r.onupgradeneeded = () => r.result.createObjectStore('audio'); r.onsuccess = () => ok(r.result); r.onerror = () => { dbP = null; no(r.error); }; })); }
 function dbDo(mode, fn){ return db().then(d => new Promise((ok, no) => { const tx = d.transaction('audio', mode), rq = fn(tx.objectStore('audio')); tx.oncomplete = () => ok(rq && rq.result); tx.onerror = tx.onabort = () => no(tx.error); })); }
 function wavBlob(c){
@@ -423,8 +429,8 @@ function wavBlob(c){
 function keepSound(it, c){
   dbDo('readwrite', st => st.put(wavBlob(c), it.at)).then(() => { it.au = 1; trimSound(); }).catch(() => {});
 }
-function trimSound(){                                   // only the newest 10 keep their voice
-  const have = items.filter(i => i.au), old = have.slice(0, Math.max(0, have.length - KEEP_SOUND));
+function trimSound(){                                   // voices are kept for a week (and never more than 400 of them); older ones are deleted, the text stays
+  const have = items.filter(i => i.au && !i.star), lim = Date.now() - KEEP_DAYS * 864e5, extra = Math.max(0, have.length - KEEP_MAX), old = have.filter((i, n) => n < extra || i.at < lim);
   old.forEach(i => { delete i.au; dropSound(i.at); });
   store.set('items', items);
   dbDo('readonly', st => st.getAllKeys()).then(keys => { const ok = new Set(items.filter(i => i.au).map(i => i.at)); (keys || []).forEach(k => { if (!ok.has(k)) dropSound(k); }); }).catch(() => {});
@@ -451,10 +457,10 @@ let T = { win: null, done: false, slow: false, ms: 0, me: null, them: null }, wa
 function begin(){
   if (!key()) return openSet();
   const my = ++turn; holding = true;
-  T = { win: null, done: false, slow: false, why: '', ms: 0, me: { heard: '', said: '', buf: [], skip: false, done: false }, them: { heard: '', said: '', buf: [], skip: false, done: false } };
-  kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe(); capt = { parts: [], bytes: 0, hz: 24000 }; stageTurn = my; X = { my, heard: '', said: '', item: null };
+  T = { win: null, done: false, slow: false, noLive: false, why: '', ms: 0, me: { heard: '', said: '', buf: [], skip: false, done: false }, them: { heard: '', said: '', buf: [], skip: false, done: false } };
+  kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe(); capt = { parts: [], bytes: 0, hz: 24000 }; stageTurn = my; X = { my, heard: '', said: '', item: null, r: null };
   if (solo) { T[other(solo)].skip = true; T[other(solo)].done = true; }
-  ['me', 'them'].forEach(s => { const l = lines[s]; l.fresh(); l.onmsg = m => onLive(s, m, my); l.onfail = () => { if (my === turn && state === 'wait' && !T.win) { T[s].done = true; if (!lines.me.ws && !lines.them.ws) slowWay(my, 'live line dropped (' + (l.err || '?') + ')'); else judge(my); } }; });
+  ['me', 'them'].forEach(s => { const l = lines[s]; l.fresh(); l.onmsg = m => onLive(s, m, my); l.onfail = () => { if (my === turn && state === 'wait' && !T.win) { T[s].done = true; judge(my); } }; });
   if (stream) return listenNow();
   setState('open');
   micOpen().then(() => { if (my !== turn) return; if (!holding) { turn++; setState('idle'); note(LANGS[mine].hold); return; } listenNow(); },
@@ -485,11 +491,27 @@ function endTurn(my){
   rec = false;
   act().forEach(s => lines[s].send({ realtimeInput: { activityEnd: {} } }));
   micClose();
-  tEnd = performance.now(); log('let go: ' + act().map(s => s + (lines[s].ready ? ' ready' : lines[s].ws ? ' connecting' : ' closed')).join(', '));
-  const up = lines.me.ready || lines.them.ready;
-  if (fullText() && kept.length) { const x = X; exact(wavOf(kept)).then(t => { if (!t || T.slow && x.my === turn) return; x.heard = t; applyX(x); }); }
-  if (!lines.me.ws && !lines.them.ws) return slowWay(my, 'no live line (' + (lines.me.err || lines.them.err || '?') + ')');
-  watch = setTimeout(() => { if (my === turn && state === 'wait' && !T.win) slowWay(my, up ? 'live line silent' : 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')'); }, up ? 6000 : 1500);     // the live lines stayed silent: the slower way
+  tEnd = performance.now(); log('let go: ' + act().map(s => s + (lines[s].ready ? ' ready' : lines[s].ws ? ' connecting' : ' closed')).join(', ') + (liveOff ? ' (live line resting)' : ''));
+  const any = act().some(s => lines[s].ws), up = act().some(s => lines[s].ready), x = X;
+  const why0 = !any ? (liveOff ? 'live line resting after failing' : 'no live line (' + (lines.me.err || lines.them.err || '?') + ')') : !up ? 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')' : '';
+  written().then(r => {
+    x.r = r; log('written translation ' + (r.ok ? 'ready' : 'failed: ' + r.err) + ' after ' + Math.round(performance.now() - tEnd) + ' ms');
+    if (x.my !== turn) return;
+    if (T.win && !T.slow) { if (r.ok && r.heard) { x.heard = r.heard; applyX(x); } return; }      // the live line already speaks: only the full text of what was said is taken
+    if (T.slow) return;
+    if (!r.ok) {                                                                                      // no written translation: the live line gets its time, else the error is told
+      if (!any || T.noLive) return fail(my, r.err);
+      watch = setTimeout(() => { if (my === turn && !T.win && !T.slow) fail(my, r.err); }, 6000); return;
+    }
+    // a live line that has worked before gets a short head start; one that has not is not waited for
+    if (up && liveGood > 0 && !T.noLive) watch = setTimeout(() => { if (my === turn && !T.win && !T.slow) slowSpeak(my, r, 'live line slower than the written way'); }, 1200);
+    else slowSpeak(my, r, why0 || (T.noLive ? 'live line gave nothing' : 'live line has not answered yet'));
+  });
+}
+function fail(my, err){
+  if (my !== turn) return;
+  act().forEach(s => { if (lines[s].busy) lines[s].close(); }); setState('idle'); after();
+  note(err === 'badkey' ? 'Gemini did not accept the key. Check it in settings.' : err === 'limit' ? 'Gemini is over its limit for now. Try again in a minute.' : err === 'offline' ? 'No internet.' : err === 'none' ? '?' : 'It did not work: ' + err);
 }
 function onLive(side, m, my){
   if (my !== turn || T.slow) return;
@@ -521,12 +543,12 @@ function judge(my){
   if (T.win && T[T.win].done) { T.done = true; if (!sources.length) finish(); }
   else if (!T.win && end('me') && end('them')) {
     clearTimeout(watch);
-    if (state === 'wait') { const both = T.me.skip && T.them.skip; ['me', 'them'].forEach(s => { if (lines[s].busy) lines[s].close(); }); if (both && kept.length) return slowWay(my, 'both voices passed'); setState('idle'); note('?'); after(); }
+    if (state === 'wait') { T.noLive = true; ['me', 'them'].forEach(s => { if (lines[s].busy) lines[s].close(); }); if (X.r) { if (X.r.ok) slowSpeak(my, X.r, 'live line gave nothing'); else fail(my, X.r.err); } }
   }
 }
 function win(side){
   clearTimeout(pick); pick = null; clearTimeout(watch);
-  T.win = side; T.ms = Math.round(performance.now() - tEnd); log('voice after ' + T.ms + ' ms (' + side + ')');
+  T.win = side; T.ms = Math.round(performance.now() - tEnd); log('voice after ' + T.ms + ' ms (' + side + ')'); liveGood++; liveBad = 0;
   const lose = other(side); if (!T[lose].done && !solo) lines[lose].close();           // the other line is not needed for this sentence
   tag();
   showHeard(X.heard || (T[side].heard || T[lose].heard).trim()); if (T[side].said.trim()) showSaid(T[side].said.trim());
@@ -537,7 +559,7 @@ function finish(){
   const s = T.win; if (s) { const o = T[s].said.trim(), h = X.heard || (T[s].heard || T[other(s)].heard).trim();
     const snd = capt && capt.bytes > 2000 ? capt : null; capt = null;
     if (o || snd) { const it = { from: langOf(s), to: langOf(other(s)), heard: h, out: o || '(voice only)', at: Date.now(), ms: T.ms, way: T.slow ? 'slow' : 'live', why: T.why };
-      items.push(it); if (items.length > 80) items = items.slice(-80); store.set('items', items); X.item = it; if (snd) keepSound(it, snd);
+      items.push(it); if (items.length > 600) { const drop = items.filter(i => !i.star).slice(0, items.length - 600); drop.forEach(i => { if (i.au) dropSound(i.at); }); items = items.filter(i => drop.indexOf(i) < 0); } store.set('items', items); X.item = it; if (snd) keepSound(it, snd);
       // what the voice really said, written down in full
       if (snd && fullText() && !T.slow) { const x = X; exact(wavB(snd.parts, snd.bytes, snd.hz)).then(t => { if (!t) return; x.said = t; applyX(x); }); } } }
   setState('idle'); vanish((T.slow ? 12000 : 6000) + Math.min(20000, ((T.win && T[T.win].said) || '').length * 45)); after();
@@ -602,55 +624,68 @@ function wavOf(chunks){
   let o = 44; chunks.forEach(c => { buf.set(c, o); o += c.length; });
   return b64(buf);
 }
-async function slowWay(my, why){
-  if (T.slow || my !== turn) return; T.slow = true; T.why = why || ''; log('SLOW WAY: ' + T.why); lastWhy = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' ' + T.why; store.set('why', lastWhy); clearTimeout(watch); clearTimeout(pick); pick = null;
-  lines.me.close(); lines.them.close();
-  const A = LANGS[mine].e, B = LANGS[theirs].e;
-  try {
-    const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. "heard": what was said, written in the language it was said in. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; everything is translated at full strength, also swearing, insults and vulgar words, never softened or left out; slang and idioms are understood by their meaning and given back as the matching everyday slang of the other language, never word for word; names, numbers and prices exactly. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech.' + ((mine === 'lt' || theirs === 'lt') ? '\n' + LT_OUT.replace(/Pronounce every word[^\n]*/, 'Write with all Lithuanian letters (ą č ę ė į š ų ū ž).') + LT_IN : '') + ((mine === 'en' || theirs === 'en') ? '\n' + EN_IN : '');
-    const schema = { type: 'OBJECT', properties: { lang: { type: 'STRING', enum: [mine, theirs, 'none'] }, heard: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['lang', 'heard', 'translation'] };
-    const order = ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
-    let o = null, err = new Error('no answer');
-    for (const m of order) {
-      const cfg = { temperature: 0.2, maxOutputTokens: 6000, responseMimeType: 'application/json', responseSchema: schema };
-      if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: 'low' };
-      try {
-        const j = await post(m, { safetySettings: ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT'].map(c => ({ category: 'HARM_CATEGORY_' + c, threshold: 'BLOCK_NONE' })), systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: wavOf(kept) } }, { text: 'The recording is what was just said.' }] }], generationConfig: cfg });
-        const raw = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
-        o = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); break;
-      } catch(e){ err = e; if (e.message === 'badkey' || e.message === 'offline') throw e; }
-    }
-    if (!o) throw err;
-    if (my !== turn) return;
-    const said = (o.translation || '').trim();
-    if (o.lang === 'none' || !said) { setState('idle'); note('?'); return after(); }
-    const side = o.lang === theirs ? 'them' : 'me';
-    T.win = side; T[side].heard = (o.heard || '').trim(); T[side].said = said;
-    tag(); showHeard(T[side].heard); showSaid(said);
-    await speakText(said, langOf(other(side)), other(side), my);
-    if (my !== turn) return;
-    T.done = true; if (!sources.length) finish();
-  } catch(e){
-    if (my !== turn) return;
-    setState('idle'); after();
-    if (e.message === 'badkey') { badKey = false; return note('Gemini did not accept the key. Check it in settings.'); }
-    note(e.message === 'limit' ? 'Gemini is over its limit for now. Try again in a minute.' : e.message === 'offline' ? 'No internet.' : 'It did not work: ' + e.message);
-  }
-}
-async function speakText(text, lang, side, my){
-  const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceFor(side) } } } } };
-  for (const m of (lang === 'lt' ? ['gemini-3.8-flash-tts'] : ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'])) {
+// THE WRITTEN WAY: the recording goes to a quick model that writes down what was said and its translation; a voice model then says it,
+// and its sound is played while it is still arriving. It runs for every sentence next to the live line, so nothing ever waits for a line that is not there.
+async function written(){
+  const A = LANGS[mine].e, B = LANGS[theirs].e, lt = mine === 'lt' || theirs === 'lt', en = mine === 'en' || theirs === 'en';
+  const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. "heard": every word that was said, written in the language it was said in. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; everything is translated at full strength, also swearing, insults and vulgar words, never softened or left out; slang and idioms are understood by their meaning and given back as the matching everyday slang of the other language, never word for word; names, numbers and prices exactly. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech.' +
+    (lt ? '\n' + LT_OUT.replace(/Pronounce every word[^\n]*/, 'Write with all Lithuanian letters (ą č ę ė į š ų ū ž).') + LT_IN : '') + (en ? '\n' + EN_IN : '');
+  const schema = { type: 'OBJECT', properties: { lang: { type: 'STRING', enum: [mine, theirs, 'none'] }, heard: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['lang', 'heard', 'translation'] };
+  const order = lt ? ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+  const wav = wavOf(kept); let err = 'no answer';
+  for (const m of order) {
+    const cfg = { temperature: 0.2, maxOutputTokens: 6000, responseMimeType: 'application/json', responseSchema: schema };
+    if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: 'low' };
     try {
-      const j = await post(m, body, 16000); if (my !== turn) return;
-      const parts = ((((j.candidates || [])[0] || {}).content || {}).parts) || []; let any = false;
-      parts.forEach(p => { if (p.inlineData && p.inlineData.data) { let u = bytes(p.inlineData.data); const mime = p.inlineData.mimeType || '';
-        if (/wav/i.test(mime)) u = u.subarray(44);
-        if (!any) { any = true; T.ms = Math.round(performance.now() - tEnd); setState('speak'); tag(); }
-        playPCM(u, hz(mime)); } });
-      if (any) return;
-    } catch(e){ if (e.message === 'badkey' || e.message === 'offline') throw e; }
+      const j = await post(m, { safetySettings: ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT'].map(c => ({ category: 'HARM_CATEGORY_' + c, threshold: 'BLOCK_NONE' })), systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: wav } }, { text: 'The recording is what was just said.' }] }], generationConfig: cfg });
+      const raw = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
+      const o = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)), said = (o.translation || '').trim();
+      if (o.lang === 'none' || !said) return { ok: false, err: 'none' };
+      return { ok: true, lang: o.lang, heard: (o.heard || '').trim(), said };
+    } catch(e){ err = e.message || 'error'; if (err === 'badkey' || err === 'offline') break; }
+  }
+  return { ok: false, err };
+}
+async function slowSpeak(my, r, why){
+  if (T.slow || my !== turn) return; T.slow = true; T.why = why || ''; clearTimeout(watch); clearTimeout(pick); pick = null;
+  log('WRITTEN WAY: ' + T.why); lastWhy = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' ' + T.why; store.set('why', lastWhy);
+  const hadLine = act().some(s => lines[s].ws);
+  act().forEach(s => { if (lines[s].busy) lines[s].close(); });
+  if (hadLine || liveOff) { liveBad++; if (liveBad >= 3 && !liveGood) { liveOff = Date.now(); lines.me.close(); lines.them.close(); log('live line rests for 10 minutes: it failed ' + liveBad + ' times'); } }
+  const side = r.lang === theirs ? 'them' : 'me';
+  T.win = side; T[side].heard = r.heard; T[side].said = r.said; X.heard = r.heard;
+  tag(); showHeard(r.heard); showSaid(r.said);
+  try { await speakText(r.said, langOf(other(side)), other(side), my); }
+  catch(e){ if (my === turn) log('voice failed: ' + e.message); }
+  if (my !== turn) return;
+  T.done = true; if (!sources.length) finish();
+}
+// the voice for a written translation: played while it is still arriving; if that is refused, fetched whole
+async function speakText(text, lang, side, my){
+  const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: solo ? voiceFor('me') : voiceFor(side) } } } } };
+  let any = false;
+  const take = j => { ((((j.candidates || [])[0] || {}).content || {}).parts || []).forEach(p => { if (!p.inlineData || !p.inlineData.data || my !== turn) return;
+    let u = bytes(p.inlineData.data); const mime = p.inlineData.mimeType || ''; if (/wav/i.test(mime)) u = u.subarray(44);
+    if (!any) { any = true; T.ms = Math.round(performance.now() - tEnd); log('voice after ' + T.ms + ' ms (written way)'); setState('speak'); tag(); }
+    playPCM(u, hz(mime)); }); };
+  for (const m of (lang === 'lt' ? ['gemini-3.8-flash-tts'] : ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'])) {
+    if (ttsStream) try {
+      const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
+      const resp = await fetch(REST + m + ':streamGenerateContent?alt=sse', { method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key() }, body: JSON.stringify(body) });
+      if (resp.ok && resp.body && resp.body.getReader) {
+        const rd = resp.body.getReader(), dec = new TextDecoder(); let buf = '';
+        for (;;) { const { done, value } = await rd.read(); if (done) break; if (my !== turn) { try { rd.cancel(); } catch(e){} break; }
+          buf += dec.decode(value, { stream: true }); let i;
+          while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line.indexOf('data:') === 0) { try { take(JSON.parse(line.slice(5))); } catch(e){} } } }
+        clearTimeout(t); if (any || my !== turn) return;
+      } else { clearTimeout(t); if (resp.status === 400 || resp.status === 404) { ttsStream = false; log('voice cannot be streamed (' + resp.status + '), fetched whole from now on'); } }
+    } catch(e){ log('voice stream: ' + (e.message || e)); }
+    if (my !== turn || any) return;
+    try { take(await post(m, body, 16000)); if (any || my !== turn) return; }
+    catch(e){ if (e.message === 'badkey' || e.message === 'offline') throw e; }
   }
 }
+let ttsStream = true;
 
 /* ---------- the button: hold to talk, let go to translate ---------- */
 const H = $('hold');
@@ -679,14 +714,14 @@ function openSet(){
   $('v-me-l').textContent = 'Voice'; $('v-them-l').textContent = 'Second voice (' + LANGS[theirs].n + ')';
   $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('full').checked = fullText();
   const st = l => l.ready ? 'ready' : l.ws ? 'connecting' : 'not open' + (l.err ? ' (' + l.err + ')' : '');
-  $('diag').textContent = (solo ? 'Live line: ' + st(lines[solo]) : 'Live line to ' + LANGS[theirs].n + ': ' + st(lines.me) + ' · to ' + LANGS[mine].n + ': ' + st(lines.them)) + ' · setting level ' + lvl + (lastWhy ? ' · last slow way: ' + lastWhy : '');
+  $('diag').textContent = (solo ? 'Live line: ' + st(lines[solo]) : 'Live line to ' + LANGS[theirs].n + ': ' + st(lines.me) + ' · to ' + LANGS[mine].n + ': ' + st(lines.them)) + (liveOff ? ' (resting after ' + liveBad + ' failures)' : '') + ' · worked ' + liveGood + '× this session · setting level ' + lvl + (lastWhy ? ' · last slow way: ' + lastWhy : '');
   $('set').style.display = 'flex';
 }
 $('gear').onclick = () => { openSet(); stopAll(); };
 $('key').addEventListener('input', () => { const k = $('key').value.trim(); if (k.length >= 20) store.set('key', k); });
 $('save').onclick = () => {
   if ($('key').value.trim()) store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode()) { store.set('mic', $('mic').value); micClose(); }
-  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('full', $('full').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
+  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('full', $('full').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
 $('report').onclick = () => {
   const txt = 'TALK REPORT\n' + $('diag').textContent + '\n' + navigator.userAgent + '\n' + LOG.join('\n');
@@ -696,13 +731,16 @@ $('report').onclick = () => {
 };
 function drawHist(){
   const l = $('hl'); l.innerHTML = ''; $('hn').style.display = items.length ? 'none' : 'block'; l.style.display = items.length ? 'block' : 'none'; $('clear').style.visibility = items.length ? 'visible' : 'hidden';
-  items.slice().reverse().forEach(i => { const d = document.createElement('div'); d.className = 'h-row';
+  items.slice().reverse().sort((a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0)).forEach(i => { const d = document.createElement('div'); d.className = 'h-row';
     const m = document.createElement('div'); m.className = 'm';
     const a = document.createElement('div'); a.className = 'a'; a.textContent = i.heard; const b = document.createElement('div'); b.className = 'b'; b.textContent = i.out;
-    const c = document.createElement('div'); c.className = 'c'; c.textContent = new Date(i.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (i.ms ? ' · ' + (i.ms / 1000).toFixed(1) + ' s' + (i.way === 'slow' ? ' · slow way: ' + (i.why || '?') : '') : '');
+    const c = document.createElement('div'); c.className = 'c'; c.textContent = (new Date(i.at).toDateString() === new Date().toDateString() ? '' : new Date(i.at).toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ') + new Date(i.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (i.ms ? ' · ' + (i.ms / 1000).toFixed(1) + ' s' + (i.way === 'slow' ? ' · slow way: ' + (i.why || '?') : '') : '');
     const x = document.createElement('button'); x.className = 'x'; x.setAttribute('aria-label', 'Delete'); x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/></svg>';
     x.onclick = () => { d.classList.add('out'); setTimeout(() => { items = items.filter(z => z !== i); store.set('items', items); if (i.au) dropSound(i.at); drawHist(); }, 190); };
     m.append(a, b, c); d.append(m);
+    const st = document.createElement('button'); st.className = 'x s' + (i.star ? ' on' : ''); st.setAttribute('aria-label', 'Keep'); st.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/></svg>';
+    st.onclick = () => { if (i.star) delete i.star; else i.star = 1; store.set('items', items); trimSound(); drawHist(); };
+    d.append(st);
     if (i.au) {
       const pl = document.createElement('button'); pl.className = 'x t'; pl.setAttribute('aria-label', 'Play'); pl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>'; pl.onclick = () => playSaved(i);
       const dl = document.createElement('button'); dl.className = 'x t'; dl.setAttribute('aria-label', 'Save the voice'); dl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>'; dl.onclick = () => saveSound(i);
@@ -712,10 +750,10 @@ function drawHist(){
 }
 $('hist').onclick = () => { drawHist(); $('hs').style.display = 'flex'; };
 $('hs-done').onclick = () => { $('hs').style.display = 'none'; };
-$('clear').onclick = () => { if (!items.length || !confirm('Delete everything in the list?')) return; items = []; store.set('items', items); trimSound(); drawHist(); };
+$('clear').onclick = () => { if (!items.some(i => !i.star) || !confirm('Delete everything without a star?')) return; items = items.filter(i => i.star); store.set('items', items); trimSound(); drawHist(); };
 document.querySelectorAll('.sheet').forEach(s => { s.onclick = ev => { if (ev.target !== s) return; if (s.id === 'set') $('save').onclick(); else s.style.display = 'none'; }; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state !== 'idle') stopAll(); micClose(); lines.me.close(); lines.them.close(); } else { warm(); if (ctx && key()) micOpen().catch(() => {}); } });
-setInterval(warm, 60000);
+setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}

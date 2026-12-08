@@ -625,6 +625,7 @@ function endTurn(my){
   act().forEach(s => lines[s].send({ realtimeInput: { activityEnd: {} } }));
   if (!keepMic()) micClose();              // (staying open = the phone asks for the microphone only once)
   tEnd = performance.now(); log('let go: ' + act().map(s => s + (lines[s].ready ? ' ready' : lines[s].ws ? ' connecting' : ' closed')).join(', ') + (liveOff ? ' (live line resting)' : ''));
+  if (noLive()) return writtenTurn(my);
   const any = act().some(s => lines[s].ws), up = act().some(s => lines[s].ready), x = X;
   const why0 = noLive() ? 'checked written way' : !any ? (liveOff ? 'live line resting after failing' : 'no live line (' + (lines.me.err || lines.them.err || '?') + ')') : !up ? 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')' : '';
   written(wavOf(kept)).then(r => {
@@ -784,30 +785,158 @@ async function redo(text, from, to){
   } catch(e){} }
   return '';
 }
-async function written(wav){
+// one field of an answer that is still being written: its text so far, and whether it is complete
+function part(raw, name){
+  const m = new RegExp('"' + name + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)("?)').exec(raw); if (!m) return null;
+  let t = m[1]; for (let k = 0; k < 7; k++) { try { return { text: JSON.parse('"' + t + '"'), done: m[2] === '"' }; } catch(e){ t = t.slice(0, -1); } }
+  return { text: '', done: false };
+}
+// THE WRITTEN TRANSLATION. With `on` it is read WHILE the model writes it: on.heard(text) as the speech is written down, on.said(text, whole)
+// as the translation grows (only after the language check has passed), on.reset() when a translation had to be thrown away.
+async function written(wav, on){
   const A = LANGS[mine].e, B = LANGS[theirs].e, lt = mine === 'lt' || theirs === 'lt', en = mine === 'en' || theirs === 'en';
-  const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. "heard": every word that was said, written in the language it was said in. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; everything is translated at full strength, also swearing, insults and vulgar words, never softened or left out; slang and idioms are understood by their meaning and given back as the matching everyday slang of the other language, never word for word; names, numbers and prices exactly. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech. THE DIRECTION IS FIXED: speech in ' + A + ' is translated into ' + B + ', speech in ' + B + ' is translated into ' + A + '. "translation" is ALWAYS in the other language than "heard", never in the same one: ' + A + ' speech must never come back as ' + A + ', ' + B + ' speech never as ' + B + '.' +
+  const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. Answer in this order. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech. "heard": every word that was said, written in the language it was said in; listen to the whole recording first, then write it exactly, keeping names, numbers and small words like "not" right; when a word is unclear take the one that fits the sentence and the conversation. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; everything is translated at full strength, also swearing, insults and vulgar words, never softened or left out; slang and idioms are understood by their meaning and given back as the matching everyday slang of the other language, never word for word; names, numbers and prices exactly. THE DIRECTION IS FIXED: speech in ' + A + ' is translated into ' + B + ', speech in ' + B + ' is translated into ' + A + '. "translation" is ALWAYS in the other language than "heard", never in the same one: ' + A + ' speech must never come back as ' + A + ', ' + B + ' speech never as ' + B + '.' +
     (lt ? '\n' + LT_OUT.replace(/Pronounce every word[^\n]*/, 'Write with all Lithuanian letters (ą č ę ė į š ų ū ž).') + LT_IN : '') + (en ? '\n' + EN_IN : '');
-  const schema = { type: 'OBJECT', properties: { lang: { type: 'STRING', enum: [mine, theirs, 'none'] }, heard: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['lang', 'heard', 'translation'] };
+  const schema = { type: 'OBJECT', properties: { lang: { type: 'STRING', enum: [mine, theirs, 'none'] }, heard: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['lang', 'heard', 'translation'], propertyOrdering: ['lang', 'heard', 'translation'] };
   const order = lt ? ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+  const last = items.slice(-5).map(i => '- ' + i.heard + '  =  ' + i.out).join('\n');
+  const parts = []; if (last) parts.push({ text: 'The conversation so far, only so that names and the subject are heard right (do not translate this again):\n' + last });
+  parts.push({ inlineData: { mimeType: 'audio/wav', data: wav } }, { text: 'The recording is what was just said.' });
+  const safety = ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT'].map(c => ({ category: 'HARM_CATEGORY_' + c, threshold: 'BLOCK_NONE' }));
+  // the check, used by both ways of reading the answer
+  const settle = async o => {
+    const said = (o.translation || '').trim(); if (o.lang === 'none' || !said) return { ok: false, err: 'none' };
+    const r = { ok: true, lang: o.lang === theirs ? theirs : mine, heard: (o.heard || '').trim(), said };
+    const hl = langIn(r.heard); if (hl && hl !== r.lang) { log('direction corrected: speech was ' + hl + ', model said ' + r.lang); r.lang = hl; }
+    const to = r.lang === mine ? theirs : mine, sl = langIn(r.said);
+    if (sl === r.lang || r.said.toLowerCase() === r.heard.toLowerCase()) { log('translation came back in ' + r.lang + ': done again into ' + to); if (on) on.reset(); const t = await redo(r.heard, r.lang, to); if (!t) return null; r.said = t; }
+    return r;
+  };
   let err = 'no answer';
   for (const m of order) {
-    const cfg = { temperature: 0.2, maxOutputTokens: 6000, responseMimeType: 'application/json', responseSchema: schema };
+    const cfg = { temperature: 0.1, maxOutputTokens: 6000, responseMimeType: 'application/json', responseSchema: schema };
     if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: 'low' };
-    try {
-      const j = await post(m, { safetySettings: ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT'].map(c => ({ category: 'HARM_CATEGORY_' + c, threshold: 'BLOCK_NONE' })), systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: wav } }, { text: 'The recording is what was just said.' }] }], generationConfig: cfg });
+    const body = { safetySettings: safety, systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts }], generationConfig: cfg };
+    // 1. read while it is written
+    if (on && txtStream) try {
+      const c = new AbortController(), tm = setTimeout(() => c.abort(), 25000);
+      const resp = await fetch(REST + m + ':streamGenerateContent?alt=sse', { method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key() }, body: JSON.stringify(body) });
+      if (resp.ok && resp.body && resp.body.getReader) {
+        const rd = resp.body.getReader(), dec = new TextDecoder(); let buf = '', raw = '', okDir = false, bad = false, hl = null;
+        for (;;) { const { done, value } = await rd.read(); if (done) break;
+          buf += dec.decode(value, { stream: true }); let i;
+          while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line.indexOf('data:') !== 0) continue;
+            try { const j = JSON.parse(line.slice(5)); raw += ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join(''); } catch(e){} }
+          const h = part(raw, 'heard'), t = part(raw, 'translation'), lg = part(raw, 'lang');
+          if (lg && lg.done && lg.text === 'none') continue;
+          if (h && h.text) on.heard(h.text.trim());
+          if (h && h.done && t && t.text && !bad) {
+            if (!okDir && t.text.length >= 24) {                                 // enough of the translation to see its language: is it really the other one?
+              hl = langIn(h.text) || (lg && lg.text === theirs ? theirs : mine); const sl = langIn(t.text);
+              if (sl && sl === hl) bad = true; else { okDir = true; on.lang(hl); }
+            }
+            if (okDir) on.said(t.text, false);
+          }
+        }
+        clearTimeout(tm);
+        let o = null; try { o = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch(e){ const h = part(raw, 'heard'), t = part(raw, 'translation'), lg = part(raw, 'lang'); if (h && t && t.text) o = { lang: lg ? lg.text : mine, heard: h.text, translation: t.text }; }
+        if (o) { const r = await settle(o); if (r) return r; err = 'no translation'; continue; }
+        err = 'no answer';
+      } else { clearTimeout(tm); const st = resp.status; let msg = ''; try { msg = ((await resp.json()).error || {}).message || ''; } catch(e){}
+        if (/api[ _]key|API_KEY_INVALID|unauthenticated/i.test(msg) || st === 401) { err = 'badkey'; break; }
+        if (st === 429) { err = 'limit'; continue; }
+        if (st === 400 || st === 404) { txtStream = false; log('the translation cannot be read while written (' + st + ' ' + msg.slice(0, 80) + '), fetched whole from now on'); }
+      }
+    } catch(e){ log('written stream: ' + (e.message || e)); if (navigator.onLine === false) { err = 'offline'; break; } }
+    // 2. fetched whole
+    if (!on || !txtStream || err === 'no answer') try {
+      if (!txtStream) delete schema.propertyOrdering;
+      const j = await post(m, body);
       const raw = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
-      const o = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)), said = (o.translation || '').trim();
-      if (o.lang === 'none' || !said) return { ok: false, err: 'none' };
-      const r = { ok: true, lang: o.lang === theirs ? theirs : mine, heard: (o.heard || '').trim(), said };
-      // THE CHECK: the language of the written-down speech decides the direction; a translation in that same language is thrown away and done again
-      const hl = langIn(r.heard); if (hl && hl !== r.lang) { log('direction corrected: speech was ' + hl + ', model said ' + r.lang); r.lang = hl; }
-      const to = r.lang === mine ? theirs : mine, sl = langIn(r.said);
-      if (sl === r.lang || r.said.toLowerCase() === r.heard.toLowerCase()) { log('translation came back in ' + r.lang + ': done again into ' + to); const t = await redo(r.heard, r.lang, to); if (!t) { err = 'no translation'; continue; } r.said = t; }
-      return r;
+      const r = await settle(JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)));
+      if (r) return r; err = 'no translation';
     } catch(e){ err = e.message || 'error'; if (err === 'badkey' || err === 'offline') break; }
   }
   return { ok: false, err };
+}
+let txtStream = true;
+
+// THE VOICE, piece by piece: the first sentence is sent to the voice model the moment it is written, the rest in larger pieces;
+// all are asked for at once and played in order, each while it is still arriving.
+function speaker(my){
+  const sp = { pieces: [], idx: 0, cut: 0, whole: false, lang: '', side: 'me', any: false, done: null };
+  sp.finished = new Promise(ok => { sp.done = ok; });
+  sp.set = (lang, side) => { sp.lang = lang; sp.side = side; };
+  sp.reset = () => { sp.pieces.forEach(p => { p.dead = true; }); sp.pieces = []; sp.idx = 0; sp.cut = 0; sp.whole = false; if (sp.any) { stopSound(); sp.any = false; } };
+  sp.feed = (text, whole) => {
+    if (my !== turn) return;
+    for (;;) {
+      const rest = text.slice(sp.cut); let n = -1;
+      if (whole) n = rest.length;
+      else { const min = sp.pieces.length ? 70 : 14, re = /[.!?…]["»”)]?\s/g; let m; while ((m = re.exec(rest))) { if (m.index + 1 >= min) { n = m.index + m[0].length; break; } } }
+      if (n <= 0) break;
+      const t = rest.slice(0, n).trim(); sp.cut += n; if (t) { const p = { text: t, chunks: [], played: 0, done: false, dead: false }; sp.pieces.push(p); voice(p); }
+      if (whole) break;
+    }
+    if (whole) { sp.whole = true; pump(); }
+  };
+  const pump = () => {
+    if (my !== turn) return sp.done();
+    while (sp.idx < sp.pieces.length) { const p = sp.pieces[sp.idx];
+      while (p.played < p.chunks.length) { const c = p.chunks[p.played++];
+        if (!sp.any) { sp.any = true; T.ms = Math.round(performance.now() - tEnd); log('voice after ' + T.ms + ' ms'); setState('speak'); tag(); }
+        playPCM(c[0], c[1]); }
+      if (p.done) sp.idx++; else break; }
+    if (sp.whole && sp.idx >= sp.pieces.length) sp.done();
+  };
+  const voice = async p => {
+    const body = { contents: [{ parts: [{ text: p.text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: solo ? voiceFor('me') : voiceFor(sp.side) } } } } };
+    const take = j => { ((((j.candidates || [])[0] || {}).content || {}).parts || []).forEach(q => { if (!q.inlineData || !q.inlineData.data || p.dead) return;
+      let u = bytes(q.inlineData.data); const mime = q.inlineData.mimeType || ''; if (/wav/i.test(mime)) u = u.subarray(44); p.chunks.push([u, hz(mime)]); pump(); }); };
+    for (const m of (sp.lang === 'lt' ? ['gemini-3.8-flash-tts'] : ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'])) {
+      if (p.dead || my !== turn) break;
+      if (ttsStream) try {
+        const c = new AbortController(), tm = setTimeout(() => c.abort(), 20000);
+        const resp = await fetch(REST + m + ':streamGenerateContent?alt=sse', { method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key() }, body: JSON.stringify(body) });
+        if (resp.ok && resp.body && resp.body.getReader) {
+          const rd = resp.body.getReader(), dec = new TextDecoder(); let buf = '';
+          for (;;) { const { done, value } = await rd.read(); if (done) break; if (p.dead || my !== turn) { try { rd.cancel(); } catch(e){} break; }
+            buf += dec.decode(value, { stream: true }); let i;
+            while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line.indexOf('data:') === 0) { try { take(JSON.parse(line.slice(5))); } catch(e){} } } }
+          clearTimeout(tm);
+        } else { clearTimeout(tm); if (resp.status === 400 || resp.status === 404) { ttsStream = false; log('voice cannot be streamed (' + resp.status + '), fetched whole from now on'); } }
+      } catch(e){ log('voice stream: ' + (e.message || e)); }
+      if (p.chunks.length || p.dead || my !== turn) break;
+      try { take(await post(m, body, 16000)); } catch(e){}
+      if (p.chunks.length) break;
+    }
+    if (!p.chunks.length && !p.dead) log('no voice for a piece');
+    p.done = true; pump();
+  };
+  return sp;
+}
+// A WHOLE SENTENCE THE WRITTEN WAY (the normal way): text and voice start while the answer is still being written
+async function writtenTurn(my){
+  T.slow = true; T.why = 'checked written way';
+  const sp = speaker(my); let side = null;
+  const r = await written(wavOf(kept), {
+    heard: t => { if (my === turn) { X.heard = t; showHeard(t); } },
+    lang: l => { if (my !== turn) return; side = l === theirs ? 'them' : 'me'; T.win = side; sp.set(langOf(other(side)), other(side)); tag(); },
+    said: (t, whole) => { if (my !== turn) return; showSaid(t); sp.feed(t, whole); },
+    reset: () => { sp.reset(); if (my === turn) words($('said'), ''); }
+  });
+  log('written translation ' + (r.ok ? 'ready' : 'failed: ' + r.err) + ' after ' + Math.round(performance.now() - tEnd) + ' ms');
+  if (my !== turn) return;
+  if (!r.ok) { sp.reset(); return fail(my, r.err); }
+  const s2 = r.lang === theirs ? 'them' : 'me';
+  if (side && side !== s2) sp.reset();                                    // (the direction was corrected at the end: the voice starts again, in the right language)
+  side = s2; T.win = side; T[side].heard = r.heard; T[side].said = r.said; X.heard = r.heard; sp.set(langOf(other(side)), other(side));
+  tag(); showHeard(r.heard); showSaid(r.said);
+  if (sp.cut > 0 && r.said.indexOf(r.said.slice(0, Math.min(sp.cut, r.said.length))) !== 0) sp.reset();
+  sp.feed(r.said, true);
+  await sp.finished;
+  if (my !== turn) return;
+  T.done = true; if (!sources.length) finish();
 }
 async function slowSpeak(my, r, why){
   if (T.slow || my !== turn) return; T.slow = true; T.why = why || ''; clearTimeout(watch); clearTimeout(pick); pick = null;
@@ -934,7 +1063,7 @@ setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
 // a newer version of the page is taken at once when the app is opened or brought back (only while nothing is going on)
-const VER = '23';
+const VER = '24';
 function fresh(){ fetch('v.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER && state === 'idle' && sessionStorage.getItem('talk.tried') !== v) { sessionStorage.setItem('talk.tried', v); location.reload(); } }).catch(() => {}); }
 fresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}

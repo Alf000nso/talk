@@ -93,6 +93,8 @@ body.long #hold svg{width:44px;height:44px}
 .h-row .x{flex:none;width:40px;height:40px;border:0;background:none;display:flex;align-items:center;justify-content:center;padding:0}
 .h-row .x svg{width:20px;height:20px;stroke:var(--red);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .h-row .x:active{opacity:.5}
+.h-row .x{width:36px}
+.h-row .x.t svg{stroke:var(--tint)}
 .none{color:var(--txt2);text-align:center;padding:40px 0}
 </style>
 </head>
@@ -135,7 +137,7 @@ body.long #hold svg{width:44px;height:44px}
 </div></div>
 <div class="sheet" id="hs"><div class="box">
   <div class="bar"><button class="l" id="clear">Clear all</button>What was said<button id="hs-done">Done</button></div>
-  <div class="body"><div class="grp" id="hl"></div><div class="none" id="hn">Nothing yet.</div></div>
+  <div class="body"><div class="grp" id="hl"></div><div class="none" id="hn">Nothing yet.</div><div class="foot" id="hf">The voice of the last 10 sentences is kept on this phone: play it or save it. Older voices are deleted by themselves; the text stays.</div></div>
 </div></div>
 <script>
 'use strict';
@@ -386,6 +388,7 @@ function playPCM(u8, hz){
   if (odd) { const j = new Uint8Array(odd.length + u8.length); j.set(odd); j.set(u8, odd.length); u8 = j; odd = null; }
   if (u8.length % 2) { odd = u8.slice(u8.length - 1); u8 = u8.subarray(0, u8.length - 1); }
   const n = u8.length / 2; if (!n) return;
+  if (capt && capt.bytes < 12e6) { capt.parts.push(u8.slice()); capt.bytes += u8.length; capt.hz = hz || 24000; }    // kept for the list (up to about 4 minutes)
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.length), buf = ctx.createBuffer(1, n, hz || 24000), ch = buf.getChannelData(0);
   for (let i = 0; i < n; i++) ch[i] = dv.getInt16(i * 2, true) / 32768;
   if (!lim) { lim = ctx.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.12; lim.connect(ctx.destination); }
@@ -404,6 +407,41 @@ function stopSound(){ playTurn++; const old = sources; sources = []; playAt = 0;
 function bytes(b){ const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
 function hz(mime){ return +((/rate=(\d+)/.exec(mime || '') || [])[1] || 24000); }
 
+/* ---------- the spoken translations of the last 10 sentences are kept on the phone, to play again or save; older ones are deleted ---------- */
+const KEEP_SOUND = 10; let capt = null, dbP = null;
+function db(){ return dbP || (dbP = new Promise((ok, no) => { const r = indexedDB.open('talk', 1); r.onupgradeneeded = () => r.result.createObjectStore('audio'); r.onsuccess = () => ok(r.result); r.onerror = () => { dbP = null; no(r.error); }; })); }
+function dbDo(mode, fn){ return db().then(d => new Promise((ok, no) => { const tx = d.transaction('audio', mode), rq = fn(tx.objectStore('audio')); tx.oncomplete = () => ok(rq && rq.result); tx.onerror = tx.onabort = () => no(tx.error); })); }
+function wavBlob(c){
+  const h = new Uint8Array(44), v = new DataView(h.buffer), w = (p, t) => { for (let i = 0; i < t.length; i++) h[p + i] = t.charCodeAt(i); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + c.bytes, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, c.hz, true); v.setUint32(28, c.hz * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, c.bytes, true);
+  return new Blob([h].concat(c.parts), { type: 'audio/wav' });
+}
+function keepSound(it, c){
+  dbDo('readwrite', st => st.put(wavBlob(c), it.at)).then(() => { it.au = 1; trimSound(); }).catch(() => {});
+}
+function trimSound(){                                   // only the newest 10 keep their voice
+  const have = items.filter(i => i.au), old = have.slice(0, Math.max(0, have.length - KEEP_SOUND));
+  old.forEach(i => { delete i.au; dropSound(i.at); });
+  store.set('items', items);
+  dbDo('readonly', st => st.getAllKeys()).then(keys => { const ok = new Set(items.filter(i => i.au).map(i => i.at)); (keys || []).forEach(k => { if (!ok.has(k)) dropSound(k); }); }).catch(() => {});
+}
+function dropSound(at){ dbDo('readwrite', st => st.delete(at)).catch(() => {}); }
+function getSound(i){ return dbDo('readonly', st => st.get(i.at)); }
+let listAudio = null;
+function playSaved(i){
+  getSound(i).then(b => { if (!b) return; if (listAudio) { listAudio.pause(); } listAudio = new Audio(URL.createObjectURL(b)); listAudio.play().catch(() => {}); });
+}
+function saveSound(i){
+  getSound(i).then(b => { if (!b) return;
+    const t = new Date(i.at), p2 = n => String(n).padStart(2, '0'), words = i.out.replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).slice(0, 5).join('-').slice(0, 40) || 'voice';
+    const name = 'talk-' + t.getFullYear() + p2(t.getMonth() + 1) + p2(t.getDate()) + '-' + p2(t.getHours()) + p2(t.getMinutes()) + '-' + words + '.wav';
+    const f = new File([b], name, { type: 'audio/wav' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f] }).catch(() => {});     // iPhone: the share sheet (Save to Files, AirDrop, Messages...)
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }).catch(() => {});
+}
+
 /* ---------- one turn ---------- */
 // T = this turn. win = the line that speaks ('me' line turns your language into theirs). Each line: what it heard, said, held-back sound, skipped, done.
 let T = { win: null, done: false, slow: false, ms: 0, me: null, them: null }, watch = null, pick = null, wake = null, holding = false;
@@ -411,7 +449,7 @@ function begin(){
   if (!key()) return openSet();
   const my = ++turn; holding = true;
   T = { win: null, done: false, slow: false, why: '', ms: 0, me: { heard: '', said: '', buf: [], skip: false, done: false }, them: { heard: '', said: '', buf: [], skip: false, done: false } };
-  kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe();
+  kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe(); capt = { parts: [], bytes: 0, hz: 24000 };
   if (solo) { T[other(solo)].skip = true; T[other(solo)].done = true; }
   ['me', 'them'].forEach(s => { const l = lines[s]; l.fresh(); l.onmsg = m => onLive(s, m, my); l.onfail = () => { if (my === turn && state === 'wait' && !T.win) { T[s].done = true; if (!lines.me.ws && !lines.them.ws) slowWay(my, 'live line dropped (' + (l.err || '?') + ')'); else judge(my); } }; });
   if (stream) return listenNow();
@@ -493,7 +531,9 @@ function win(side){
 function finish(){
   if (state === 'idle') return;
   const s = T.win; if (s) { const o = T[s].said.trim(), h = (T[s].heard || T[other(s)].heard).trim();
-    if (o) { items.push({ from: langOf(s), to: langOf(other(s)), heard: h, out: o, at: Date.now(), ms: T.ms, way: T.slow ? 'slow' : 'live', why: T.why }); if (items.length > 80) items = items.slice(-80); store.set('items', items); } }
+    const snd = capt && capt.bytes > 2000 ? capt : null; capt = null;
+    if (o || snd) { const it = { from: langOf(s), to: langOf(other(s)), heard: h, out: o || '(voice only)', at: Date.now(), ms: T.ms, way: T.slow ? 'slow' : 'live', why: T.why };
+      items.push(it); if (items.length > 80) items = items.slice(-80); store.set('items', items); if (snd) keepSound(it, snd); } }
   setState('idle'); vanish((T.slow ? 12000 : 4000) + Math.min(20000, ((T.win && T[T.win].said) || '').length * 45)); after();
 }
 function after(){ warm(); if (!document.hidden && !stream) setTimeout(() => { if (state === 'idle' && !document.hidden) micOpen().catch(() => {}); }, 600); }   // (after the last sound is really out of the speaker)      // ready for the next press
@@ -625,17 +665,23 @@ function drawHist(){
     const a = document.createElement('div'); a.className = 'a'; a.textContent = i.heard; const b = document.createElement('div'); b.className = 'b'; b.textContent = i.out;
     const c = document.createElement('div'); c.className = 'c'; c.textContent = new Date(i.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (i.ms ? ' · ' + (i.ms / 1000).toFixed(1) + ' s' + (i.way === 'slow' ? ' · slow way: ' + (i.why || '?') : '') : '');
     const x = document.createElement('button'); x.className = 'x'; x.setAttribute('aria-label', 'Delete'); x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/></svg>';
-    x.onclick = () => { d.classList.add('out'); setTimeout(() => { items = items.filter(z => z !== i); store.set('items', items); drawHist(); }, 190); };
-    m.append(a, b, c); d.append(m, x); l.appendChild(d); });
+    x.onclick = () => { d.classList.add('out'); setTimeout(() => { items = items.filter(z => z !== i); store.set('items', items); if (i.au) dropSound(i.at); drawHist(); }, 190); };
+    m.append(a, b, c); d.append(m);
+    if (i.au) {
+      const pl = document.createElement('button'); pl.className = 'x t'; pl.setAttribute('aria-label', 'Play'); pl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>'; pl.onclick = () => playSaved(i);
+      const dl = document.createElement('button'); dl.className = 'x t'; dl.setAttribute('aria-label', 'Save the voice'); dl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>'; dl.onclick = () => saveSound(i);
+      d.append(pl, dl);
+    }
+    d.append(x); l.appendChild(d); });
 }
 $('hist').onclick = () => { drawHist(); $('hs').style.display = 'flex'; };
 $('hs-done').onclick = () => { $('hs').style.display = 'none'; };
-$('clear').onclick = () => { if (!items.length || !confirm('Delete everything in the list?')) return; items = []; store.set('items', items); drawHist(); };
+$('clear').onclick = () => { if (!items.length || !confirm('Delete everything in the list?')) return; items = []; store.set('items', items); trimSound(); drawHist(); };
 document.querySelectorAll('.sheet').forEach(s => { s.onclick = ev => { if (ev.target !== s) return; if (s.id === 'set') $('save').onclick(); else s.style.display = 'none'; }; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state !== 'idle') stopAll(); micClose(); lines.me.close(); lines.them.close(); } else { warm(); if (ctx && key()) micOpen().catch(() => {}); } });
 setInterval(warm, 60000);
 
-drawLangs();
+drawLangs(); trimSound();
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
 if (!key()) openSet(); else warm();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

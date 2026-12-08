@@ -168,7 +168,12 @@ header{display:flex;align-items:center;gap:6px;padding:10px 10px}
     <div class="grp"><div class="row"><span>Full text of both languages</span><input type="checkbox" class="sw" id="full"></div></div>
     <div class="foot">Writes down every word of what was said and of what the voice answered. The first text comes at once; the full text replaces it a moment later.</div>
     <div class="cap">Microphone</div>
-    <div class="grp"><div class="row"><span>Hears</span><select id="mic"><option value="wide">Both of you</option><option value="close">Close only (loud place)</option></select></div></div>
+    <div class="grp">
+      <div class="row"><span>Use</span><select id="dev"><option value="">Automatic</option></select></div>
+      <div class="row"><span>Hears</span><select id="mic"><option value="wide">Both of you</option><option value="close">Close only (loud place)</option></select></div>
+      <div class="row"><span>Stays on (asks only once)</span><input type="checkbox" class="sw" id="keep"></div>
+    </div>
+    <div class="foot" id="micnow"></div>
     <div class="cap">Help</div>
     <div class="grp"><div class="row tap" id="report">Copy the report for Claude</div></div>
     <div class="foot" id="diag"></div>
@@ -366,10 +371,13 @@ function warm(){ if (key() && state === 'idle' && !document.hidden && !noLive())
 /* ---------- sound in: the microphone stays ready between sentences, so a press starts at once ---------- */
 let ctx = null, stream = null, node = null, src = null, rate = 48000, micBusy = null, micIdle = null;
 let kept = [], pre = [], rpos = 0, tListen = 0, tEnd = 0, rec = false, tailT = null;
-let fir = null, hist = null, env = 0.05, gain = 1;
-const MAX_LEN = 120, MIN_HOLD = 0.35, MIC_IDLE = 600000, TAIL = 150, PRE = 12, TAPS = 33;
+let fir = null, hist = null, env = 0.05, gain = 1, micName = '';
+// a microphone plugged in or taken out: the page moves to the new one by itself (not in the middle of a sentence)
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { log('sound devices changed'); if (stream && state === 'idle') { micClose(); setTimeout(() => micOpen().catch(() => {}), 400); } });
+const MAX_LEN = 120, MIN_HOLD = 0.35, MIC_IDLE = 1800000, TAIL = 150, PRE = 12, TAPS = 33;
 // 'wide' = the plain microphone, hears two people around the phone; 'close' = the phone-call microphone, for loud places, hears mostly the nearest mouth
 const micMode = () => store.get('mic', 'wide');
+const keepMic = () => store.get('keep', true);
 function makeFir(){            // keeps only what 16 kHz can carry, so sharp sounds (s, t, f, ch) do not turn into noise
   const fc = 7200 / rate, M = (TAPS - 1) / 2; fir = new Float32Array(TAPS); let sum = 0;
   for (let n = 0; n < TAPS; n++) { const k = n - M, w = 0.54 - 0.46 * Math.cos(2 * Math.PI * n / (TAPS - 1)); fir[n] = (k === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * k) / (Math.PI * k)) * w; sum += fir[n]; }
@@ -386,8 +394,10 @@ function micOpen(){
   if (stream) return Promise.resolve();
   if (micBusy) return micBusy;
   session('play-and-record');
-  micBusy = navigator.mediaDevices.getUserMedia({ audio: micMode() === 'close' ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } : { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } }).then(st => {
+  micBusy = navigator.mediaDevices.getUserMedia({ audio: Object.assign(micMode() === 'close' ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } : { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }, store.get('dev', '') ? { deviceId: { ideal: store.get('dev', '') } } : {}) }).then(st => {
     micBusy = null; stream = st; rate = ctx.sampleRate; pre = []; makeFir();
+    const tr = st.getAudioTracks()[0]; micName = (tr && tr.label) || ''; log('microphone: ' + (micName || '?') + ', ' + rate + ' Hz');
+    if (tr) tr.onended = () => { log('microphone went away'); if (stream === st) { micClose(); if (state === 'listen') stopAll(); if (!document.hidden) setTimeout(() => micOpen().catch(() => {}), 500); } };
     src = ctx.createMediaStreamSource(stream);
     node = ctx.createScriptProcessor(2048, 1, 1);
     const mute = ctx.createGain(); mute.gain.value = 0;
@@ -455,7 +465,7 @@ async function voiceBytes(text, lang, side){
   } catch(e){ if (e.message === 'badkey' || e.message === 'offline') return null; } }
   return null;
 }
-let vHot = 0, vFloor = 0.004, vSpeech = 0, vQuiet = 0;
+let vHot = 0, vFloor = 0.004, vSpeech = 0, vQuiet = 0, vMute = 0;
 function tableOn(){
   if (!key()) return openSet();
   unlock(); if (state !== 'idle') stopAll();
@@ -468,6 +478,7 @@ function tableOff(){ if (!table) return; table = false; $('tbl').classList.remov
 function vad(rms, dur){
   const loud = rms > Math.max(vFloor * 3.2, 0.014);
   if (state === 'idle') {
+    if (performance.now() < vMute) { vHot = 0; return; }
     if (!loud) { vFloor += (rms - vFloor) * (rms < vFloor ? 0.5 : 0.03); vFloor = Math.max(vFloor, 0.0015); }
     vHot = loud ? vHot + 1 : 0;
     if (vHot >= 4) { vHot = 0; vSpeech = dur * 4; vQuiet = 0; begin(); }                       // about a sixth of a second of voice: a sentence has begun (the half second before it is kept)
@@ -612,7 +623,7 @@ function release(){
 function endTurn(my){
   rec = false;
   act().forEach(s => lines[s].send({ realtimeInput: { activityEnd: {} } }));
-  micClose();
+  if (!keepMic()) micClose();              // (staying open = the phone asks for the microphone only once)
   tEnd = performance.now(); log('let go: ' + act().map(s => s + (lines[s].ready ? ' ready' : lines[s].ws ? ' connecting' : ' closed')).join(', ') + (liveOff ? ' (live line resting)' : ''));
   const any = act().some(s => lines[s].ws), up = act().some(s => lines[s].ready), x = X;
   const why0 = noLive() ? 'checked written way' : !any ? (liveOff ? 'live line resting after failing' : 'no live line (' + (lines.me.err || lines.them.err || '?') + ')') : !up ? 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')' : '';
@@ -687,7 +698,7 @@ function finish(){
       if (snd && fullText() && !T.slow) { const x = X; exact(wavB(snd.parts, snd.bytes, snd.hz)).then(t => { if (!t) return; x.said = t; applyX(x); }); } } }
   setState('idle'); vanish((T.slow ? 12000 : 6000) + Math.min(20000, ((T.win && T[T.win].said) || '').length * 45)); after();
 }
-function after(){ warm(); if (!document.hidden && !stream) setTimeout(() => { if (state === 'idle' && !document.hidden) micOpen().then(() => { vHot = 0; }).catch(() => {}); }, table ? 450 : 600); }   // (after the last sound is really out of the speaker)      // ready for the next press
+function after(){ vMute = performance.now() + 500; pre = []; warm(); if (!document.hidden && !stream) setTimeout(() => { if (state === 'idle' && !document.hidden) micOpen().then(() => { vHot = 0; }).catch(() => {}); }, table ? 450 : 600); }   // (after the last sound is really out of the speaker)      // ready for the next press
 function stopAll(){
   turn++; holding = false; rec = false; if (typeof finger !== 'undefined') finger = null; clearTimeout(tailT); clearTimeout(watch); clearTimeout(pick); pick = null; stopSound();
   ['me', 'them'].forEach(s => { if (lines[s].busy) lines[s].close(); });
@@ -869,7 +880,10 @@ function openSet(){
   $('key').value = key();
   ['me', 'them'].forEach(s => { const e = $('v-' + s); e.innerHTML = ''; VOICES.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = voiceFor(s); });
   $('v-me-l').textContent = 'Voice'; $('v-them-l').textContent = 'Second voice (' + LANGS[theirs].n + ')';
-  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('full').checked = fullText(); $('live').checked = !!store.get('live', false);
+  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('full').checked = fullText(); $('keep').checked = keepMic();
+  $('micnow').textContent = (micName ? 'Now: ' + micName + '. ' : '') + 'An outside microphone (wireless clip-on, headset) is used by itself when it is connected. If the voice is too quiet on the phone speaker with "Stays on", switch it off or use an outside speaker.';
+  if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(ds => { const e = $('dev'), cur = store.get('dev', ''); e.innerHTML = '<option value="">Automatic</option>';
+    ds.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default').forEach((d, k) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Microphone ' + (k + 1); e.appendChild(o); }); e.value = cur; if (e.value !== cur) e.value = ''; }).catch(() => {}); $('live').checked = !!store.get('live', false);
   const st = l => l.ready ? 'ready' : l.ws ? 'connecting' : 'not open' + (l.err ? ' (' + l.err + ')' : '');
   $('diag').textContent = 'Version ' + VER + ' · ' + (solo ? 'Live line: ' + st(lines[solo]) : 'Live line to ' + LANGS[theirs].n + ': ' + st(lines.me) + ' · to ' + LANGS[mine].n + ': ' + st(lines.them)) + (liveOff ? ' (resting after ' + liveBad + ' failures)' : '') + ' · worked ' + liveGood + '× this session · setting level ' + lvl + (lastWhy ? ' · last slow way: ' + lastWhy : '');
   $('set').style.display = 'flex';
@@ -882,7 +896,7 @@ $('m-log').onclick = () => { $('ms').style.display = 'none'; logStart(); };
 { let lastTap = 0; $('dark').addEventListener('click', () => { const n = Date.now(); if (n - lastTap < 450) { lastTap = 0; return logStop(); } lastTap = n; unlock(); if (!stream) micOpen().then(darkDraw, () => {}); }); }
 $('key').addEventListener('input', () => { const k = $('key').value.trim(); if (k.length >= 20) store.set('key', k); });
 $('save').onclick = () => {
-  if ($('key').value.trim()) store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode()) { store.set('mic', $('mic').value); micClose(); }
+  if ($('key').value.trim()) store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode() || $('dev').value !== store.get('dev', '') || $('keep').checked !== keepMic()) { store.set('mic', $('mic').value); store.set('dev', $('dev').value); store.set('keep', $('keep').checked); micClose(); }
   $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('full', $('full').checked); store.set('live', $('live').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
 $('report').onclick = () => {
@@ -920,7 +934,7 @@ setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
 // a newer version of the page is taken at once when the app is opened or brought back (only while nothing is going on)
-const VER = '22';
+const VER = '23';
 function fresh(){ fetch('v.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER && state === 'idle' && sessionStorage.getItem('talk.tried') !== v) { sessionStorage.setItem('talk.tried', v); location.reload(); } }).catch(() => {}); }
 fresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}

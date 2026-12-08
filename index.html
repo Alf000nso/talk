@@ -167,8 +167,8 @@ header{display:flex;align-items:center;gap:6px;padding:10px 10px}
     </div>
     <div class="foot">"At once" uses the voice built into this phone: it starts with the first words, with no waiting. Lithuanian is spoken by the phone too when it has a Lithuanian voice, else by Gemini. Lithuanian "Fast" uses the same quick model as the other languages; "Careful" listens with the larger one, which is slower. A better phone voice: iPhone Settings › Accessibility › Spoken Content › Voices, download an "Enhanced" one. Normally every sentence is written down, checked that it really is in the other language, then spoken. The live line can be quicker when Gemini allows it, but its direction cannot be checked; it is never used with Lithuanian. Two voices needs the live line.</div>
     <div class="cap">Text</div>
-    <div class="grp"><div class="row"><span>Full text of both languages</span><input type="checkbox" class="sw" id="full"></div></div>
-    <div class="foot">Writes down every word of what was said and of what the voice answered. The first text comes at once; the full text replaces it a moment later.</div>
+    <div class="grp"><div class="row"><span>Second listen (corrects the text)</span><input type="checkbox" class="sw" id="check"></div><div class="row"><span>Full text of both languages</span><input type="checkbox" class="sw" id="full"></div></div>
+    <div class="foot">Second listen: the answer comes from the quick model; the larger one then hears the same recording and, if it heard other words, corrects the text (marked "corrected", tap it to hear). Full text writes down every word of what was said and of what the voice answered. The first text comes at once; the full text replaces it a moment later.</div>
     <div class="cap">Microphone</div>
     <div class="grp">
       <div class="row"><span>Use</span><select id="dev"><option value="">Automatic</option></select></div>
@@ -245,7 +245,7 @@ function tag(){
   let from = langOf(s), to = langOf(other(s));
   if (solo && !T.slow) { const g = langIn($('heard')._t || ''); if (g) { from = g; to = g === mine ? theirs : mine; } else from = to = ''; }   // one live line: the direction is read from the text
   $('l-heard').textContent = from ? LANGS[from].n : ''; $('l-said').textContent = to ? LANGS[to].n : '';
-  $('dir').textContent = T.ms ? (T.ms / 1000).toFixed(1) + ' s' : '';
+  $('dir').textContent = fixed ? 'corrected · tap to hear' : T.ms ? (T.ms / 1000).toFixed(1) + ' s' : '';
 }
 function setState(s){ state = s; $('hold').className = s === 'idle' ? (table ? 'table' : '') : s; $('hint').textContent = table ? (s === 'idle' ? 'Table mode: just talk. Tap to stop.' : s === 'listen' ? 'Listening…' : ' ') : 'Hold and speak'; }
 function drawLangs(){
@@ -466,7 +466,7 @@ function logFeed(u8, rms, dur){
 function logPump(){ while (logBusy < 2 && logQ.length && navigator.onLine !== false) { const g = logQ.shift(); logBusy++; logOne(g).catch(() => {}).then(() => { logBusy--; darkDraw(); logPump(); }); } }
 window.addEventListener('online', () => { logPump(); darkDraw(); });
 async function logOne(g){
-  const r = await written(wavOf(g.parts));
+  const r = await written(sound(g.parts));
   if (!r.ok) { if (r.err === 'offline' || r.err === 'limit') { if (!g.again) { g.again = 1; logQ.unshift(g); await new Promise(z => setTimeout(z, 8000)); } } else if (r.err !== 'none') log('listen: ' + r.err); return; }
   const to = r.lang === mine ? theirs : mine, it = { from: r.lang, to, heard: r.heard, out: r.said, at: g.at, ms: 0, way: 'listen' };
   addItem(it); keepOrig(it, g.parts); logN++; logLast = it; darkDraw(); if ($('hs').style.display === 'flex') drawHist();
@@ -608,7 +608,7 @@ function begin(){
   if (navigator.onLine === false) { holding = false; if (table) tableOff(); return note('No internet. Your starred sentences still play: open the list.'); }
   const my = ++turn; holding = true;
   T = { win: null, done: false, slow: false, noLive: false, why: '', ms: 0, me: { heard: '', said: '', buf: [], skip: false, done: false }, them: { heard: '', said: '', buf: [], skip: false, done: false } };
-  kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe(); capt = { parts: [], bytes: 0, hz: 24000 }; stageTurn = my; X = { my, heard: '', said: '', item: null, r: null };
+  fixed = null; hot(); kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe(); capt = { parts: [], bytes: 0, hz: 24000 }; stageTurn = my; X = { my, heard: '', said: '', item: null, r: null };
   if (solo) { T[other(solo)].skip = true; T[other(solo)].done = true; }
   ['me', 'them'].forEach(s => { const l = lines[s]; l.fresh(); l.onmsg = m => onLive(s, m, my); l.onfail = () => { if (my === turn && state === 'wait' && !T.win) { T[s].done = true; judge(my); } }; });
   if (stream) return listenNow();
@@ -645,7 +645,7 @@ function endTurn(my){
   if (noLive()) return writtenTurn(my);
   const any = act().some(s => lines[s].ws), up = act().some(s => lines[s].ready), x = X;
   const why0 = noLive() ? 'checked written way' : !any ? (liveOff ? 'live line resting after failing' : 'no live line (' + (lines.me.err || lines.them.err || '?') + ')') : !up ? 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')' : '';
-  written(wavOf(tight(kept))).then(r => {
+  written(sound(tight(kept))).then(r => {
     x.r = r; log('written translation ' + (r.ok ? 'ready' : 'failed: ' + r.err) + ' after ' + Math.round(performance.now() - tEnd) + ' ms');
     if (x.my !== turn) return;
     if (T.win && !T.slow) { if (r.ok && r.heard) { x.heard = r.heard; applyX(x); } return; }      // the live line already speaks: only the full text of what was said is taken
@@ -712,7 +712,7 @@ function finish(){
     const snd = capt && capt.bytes > 2000 ? capt : null; capt = null;
     if (o || snd) { const it = { from: langOf(s), to: langOf(other(s)), heard: h, out: o || '(voice only)', at: Date.now(), ms: T.ms, way: T.slow ? 'slow' : 'live', why: T.why };
       addItem(it); keepOrig(it, kept); X.item = it; if (snd) keepSound(it, snd);
-      else if (T.pv && o) voiceBytes(o, it.to, other(s)).then(v => { if (v) { keepSound(it, v); if ($('hs').style.display === 'flex') drawHist(); } });        // (spoken by the phone's voice: the voice for the list is fetched quietly afterwards)
+      else if (T.pv && o) voiceBytes(o, it.to, other(s)).then(v => { if (v && !it.fix) { keepSound(it, v); if ($('hs').style.display === 'flex') drawHist(); } });        // (spoken by the phone's voice: the voice for the list is fetched quietly afterwards)
       // what the voice really said, written down in full
       if (snd && fullText() && !T.slow) { const x = X; exact(wavB(snd.parts, snd.bytes, snd.hz)).then(t => { if (!t) return; x.said = t; applyX(x); }); } } }
   setState('idle'); vanish((T.slow ? 12000 : 6000) + Math.min(20000, ((T.win && T[T.win].said) || '').length * 45)); after();
@@ -785,6 +785,45 @@ function wavOf(chunks){
   let o = 44; chunks.forEach(c => { buf.set(c, o); o += c.length; });
   return b64(buf);
 }
+// THE RECORDING PACKED SMALLER (FLAC, nothing of the sound is lost): about half the size of a plain recording, so it is sent in half the time.
+let flacOK = true;
+const CRC8 = new Uint8Array(256), CRC16 = new Uint16Array(256);
+for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 0x80 ? ((c << 1) ^ 0x07) & 0xFF : (c << 1) & 0xFF; CRC8[i] = c; let d = i << 8; for (let k = 0; k < 8; k++) d = d & 0x8000 ? ((d << 1) ^ 0x8005) & 0xFFFF : (d << 1) & 0xFFFF; CRC16[i] = d; }
+function flacBytes(chunks){
+  let nb = 0; chunks.forEach(c => nb += c.length); const N = nb >> 1, x = new Int32Array(N); let q = 0, odd = -1;
+  chunks.forEach(c => { for (let i = 0; i < c.length; i++) { if (odd < 0) odd = c[i]; else { let v = odd | (c[i] << 8); if (v > 32767) v -= 65536; x[q++] = v; odd = -1; } } });
+  const BS = 4096, out = new Uint8Array(42 + N * 2 + Math.ceil(N / BS + 1) * 24 + 64); let o = 0, acc = 0, nacc = 0;
+  const put = (v, n) => { while (n > 0) { const t = Math.min(n, 8 - nacc); acc = (acc << t) | ((v >>> (n - t)) & ((1 << t) - 1)); nacc += t; n -= t; if (nacc === 8) { out[o++] = acc; acc = 0; nacc = 0; } } };
+  const flush = () => { if (nacc) { out[o++] = (acc << (8 - nacc)) & 0xFF; acc = 0; nacc = 0; } };
+  'fLaC'.split('').forEach(ch => put(ch.charCodeAt(0), 8));
+  put(0x80, 8); put(34, 24); put(BS, 16); put(BS, 16); put(0, 24); put(0, 24); put(16000, 20); put(0, 3); put(15, 5); put(0, 4); put(N >>> 0, 32); for (let i = 0; i < 16; i++) put(0, 8);
+  const res = [0, 1, 2, 3, 4].map(() => new Int32Array(BS));
+  for (let f = 0, at = 0; at < N; f++, at += BS) {
+    const n = Math.min(BS, N - at), start = o;
+    put(0xFF, 8); put(0xF8, 8); put(0x75, 8); put(0x08, 8);                                 // (block size written out, 16 kHz, one channel, 16 bit)
+    if (f < 0x80) put(f, 8); else if (f < 0x800) { put(0xC0 | (f >> 6), 8); put(0x80 | (f & 63), 8); } else { put(0xE0 | (f >> 12), 8); put(0x80 | ((f >> 6) & 63), 8); put(0x80 | (f & 63), 8); }
+    put(n - 1, 16); let c8 = 0; for (let i = start; i < o; i++) c8 = CRC8[c8 ^ out[i]]; put(c8, 8);
+    // the best of five simple predictions for this block
+    const sum = [0, 0, 0, 0, 0];
+    for (let i = 0; i < n; i++) { let d = x[at + i]; res[0][i] = d; for (let k = 1; k <= 4; k++) { if (i < k) break; d = res[k - 1][i] - res[k - 1][i - 1]; res[k][i] = d; } }
+    let ord = 0; if (n > 8) { for (let k = 0; k <= 4; k++) { let t = 0; const r = res[k]; for (let i = 4; i < n; i++) t += r[i] < 0 ? -r[i] : r[i]; sum[k] = t; } for (let k = 1; k <= 4; k++) if (sum[k] < sum[ord]) ord = k; }
+    const r = res[ord]; let best = -1, bits = n * 16;
+    for (let k = 0; k <= 14; k++) { let t = (n - ord) * (k + 1); for (let i = ord; i < n && t < bits; i++) { const v = r[i]; t += ((v << 1) ^ (v >> 31)) >>> k; } if (t + ord * 16 + 10 < bits) { bits = t + ord * 16 + 10; best = k; } }
+    if (best < 0) { put(0x02, 8); for (let i = 0; i < n; i++) put(x[at + i] & 0xFFFF, 16); }                                      // (noise: stored as it is)
+    else { put(0x10 | (ord << 1), 8); for (let i = 0; i < ord; i++) put(x[at + i] & 0xFFFF, 16); put(0, 2); put(0, 4); put(best, 4);
+      for (let i = ord; i < n; i++) { const v = r[i], u = ((v << 1) ^ (v >> 31)) >>> 0; let z = u >>> best; while (z >= 16) { put(0, 16); z -= 16; } put(1, z + 1); if (best) put(u & ((1 << best) - 1), best); } }
+    flush(); let c16 = 0; for (let i = start; i < o; i++) c16 = ((c16 << 8) & 0xFFFF) ^ CRC16[(c16 >> 8) ^ out[i]]; put(c16, 16);
+  }
+  return out.subarray(0, o);
+}
+// what is sent: the packed recording, with the plain one at hand in case it is refused
+function sound(chunks){
+  if (flacOK) try { let n = 0; chunks.forEach(c => n += c.length); if (n > 8000) { const f = flacBytes(chunks); log('recording ' + Math.round(n / 1024) + ' KB sent as ' + Math.round(f.length / 1024) + ' KB'); return { mime: 'audio/flac', data: b64(f), plain: () => wavOf(chunks) }; } } catch(e){ flacOK = false; log('packing failed: ' + (e.message || e)); }
+  return { mime: 'audio/wav', data: wavOf(chunks) };
+}
+// the connection to Gemini is opened while you still speak, so the recording leaves the moment you let go
+let hotAt = 0;
+function hot(){ if (!key() || Date.now() - hotAt < 20000 || navigator.onLine === false) return; hotAt = Date.now(); try { fetch(REST + 'gemini-3.5-flash-lite', { headers: { 'x-goog-api-key': key() } }).then(r => r.text()).catch(() => {}); } catch(e){} }
 // THE WRITTEN WAY: the recording goes to a quick model that writes down what was said and its translation; a voice model then says it,
 // and its sound is played while it is still arriving. It runs for every sentence next to the live line, so nothing ever waits for a line that is not there.
 // WHICH LANGUAGE A TEXT IS IN, by its letters and its most common words (null when it cannot be told)
@@ -819,7 +858,8 @@ function part(raw, name){
 }
 // THE WRITTEN TRANSLATION. With `on` it is read WHILE the model writes it: on.heard(text) as the speech is written down, on.said(text, whole)
 // as the translation grows (only after the language check has passed), on.reset() when a translation had to be thrown away.
-async function written(wav, on){
+async function written(wav, on, only){
+  let au = typeof wav === 'string' ? { mime: 'audio/wav', data: wav } : wav;
   const A = LANGS[mine].e, B = LANGS[theirs].e, lt = mine === 'lt' || theirs === 'lt', en = mine === 'en' || theirs === 'en';
   const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. Answer in this order. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech. "heard": every word that was said, written in the language it was said in; listen to the whole recording first, then write it exactly, keeping names, numbers and small words like "not" right; when a word is unclear take the one that fits the sentence and the conversation. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; everything is translated at full strength, also swearing, insults and vulgar words, never softened or left out; slang and idioms are understood by their meaning and given back as the matching everyday slang of the other language, never word for word; names, numbers and prices exactly. THE DIRECTION IS FIXED: speech in ' + A + ' is translated into ' + B + ', speech in ' + B + ' is translated into ' + A + '. "translation" is ALWAYS in the other language than "heard", never in the same one: ' + A + ' speech must never come back as ' + A + ', ' + B + ' speech never as ' + B + '.' +
     (lt ? '\n' + LT_OUT.replace(/Pronounce every word[^\n]*/, 'Write with all Lithuanian letters (ą č ę ė į š ų ū ž).') + LT_IN : '') + (en ? '\n' + EN_IN : '');
@@ -827,7 +867,8 @@ async function written(wav, on){
   const order = lt && !store.get('ltfast', true) ? ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];      // (Lithuanian 'Careful' = the larger model first)
   const last = items.slice(-5).map(i => '- ' + i.heard + '  =  ' + i.out).join('\n');
   const parts = []; if (last) parts.push({ text: 'The conversation so far, only so that names and the subject are heard right (do not translate this again):\n' + last });
-  parts.push({ inlineData: { mimeType: 'audio/wav', data: wav } }, { text: 'The recording is what was just said.' });
+  const aud = { inlineData: { mimeType: au.mime, data: au.data } }; parts.push(aud, { text: 'The recording is what was just said.' });
+  const plain = () => { flacOK = false; aud.inlineData = { mimeType: 'audio/wav', data: au.plain() }; au = { mime: 'audio/wav' }; log('the packed recording was refused: sent plain from now on'); };
   const safety = ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT'].map(c => ({ category: 'HARM_CATEGORY_' + c, threshold: 'BLOCK_NONE' }));
   // the check, used by both ways of reading the answer
   const settle = async o => {
@@ -839,7 +880,7 @@ async function written(wav, on){
     return r;
   };
   let err = 'no answer';
-  const todo = order.slice();
+  const todo = only ? [only] : order.slice();
   while (todo.length) { const m = todo.shift();
     const cfg = { temperature: 0.1, maxOutputTokens: 6000, responseMimeType: 'application/json', responseSchema: schema };
     if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: think };
@@ -872,6 +913,7 @@ async function written(wav, on){
       } else { clearTimeout(tm); const st = resp.status; let msg = ''; try { msg = ((await resp.json()).error || {}).message || ''; } catch(e){}
         if (/api[ _]key|API_KEY_INVALID|unauthenticated/i.test(msg) || st === 401) { err = 'badkey'; break; }
         if (st === 429) { err = 'limit'; continue; }
+        if (st === 400 && au.plain && !/think/i.test(msg)) { plain(); todo.unshift(m); continue; }
         if (st === 400 && cfg.thinkingConfig && think === 'minimal') { think = 'low'; store.set('think', 'low'); log('the least thinking is not accepted (' + msg.slice(0, 60) + '): low from now on'); todo.unshift(m); continue; }
         if (st === 400 || st === 404) { txtStream = false; log('the translation cannot be read while written (' + st + ' ' + msg.slice(0, 80) + '), fetched whole from now on'); }
       }
@@ -883,7 +925,7 @@ async function written(wav, on){
       const raw = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
       const r = await settle(JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)));
       if (r) return r; err = 'no translation';
-    } catch(e){ err = e.message || 'error'; if (err === 'badkey' || err === 'offline') break; }
+    } catch(e){ err = e.message || 'error'; if (err === 'badkey' || err === 'offline') break; if (err !== 'limit' && !/JSON|token/i.test(err)) { if (cfg.thinkingConfig && think === 'minimal') { think = 'low'; store.set('think', 'low'); log('the least thinking is not accepted: low from now on'); todo.unshift(m); } else if (au.plain) { plain(); todo.unshift(m); } } }
   }
   return { ok: false, err };
 }
@@ -964,7 +1006,8 @@ function speaker(my){
 async function writtenTurn(my){
   T.slow = true; T.why = 'checked written way';
   const sp = speaker(my); let side = null;
-  const r = await written(wavOf(tight(kept)), {
+  const snd0 = sound(tight(kept));
+  const r = await written(snd0, {
     heard: t => { if (my === turn) { X.heard = t; showHeard(t); } },
     lang: l => { if (my !== turn) return; side = l === theirs ? 'them' : 'me'; T.win = side; sp.set(langOf(other(side)), other(side)); tag(); },
     said: (t, whole) => { if (my !== turn) return; showSaid(t); sp.feed(t, whole); },
@@ -975,6 +1018,7 @@ async function writtenTurn(my){
   if (!r.ok) { sp.reset(); return fail(my, r.err); }
   const s2 = r.lang === theirs ? 'them' : 'me';
   if (side && side !== s2) sp.reset();                                    // (the direction was corrected at the end: the voice starts again, in the right language)
+  if (store.get('check', true) && (store.get('ltfast', true) || (mine !== 'lt' && theirs !== 'lt'))) second(my, snd0, r);
   side = s2; T.win = side; T[side].heard = r.heard; T[side].said = r.said; X.heard = r.heard; sp.set(langOf(other(side)), other(side));
   tag(); showHeard(r.heard); showSaid(r.said);
   if (sp.cut > 0 && r.said.indexOf(r.said.slice(0, Math.min(sp.cut, r.said.length))) !== 0) sp.reset();
@@ -983,6 +1027,24 @@ async function writtenTurn(my){
   if (my !== turn) return;
   T.done = true; if (!sources.length) finish();
 }
+// THE SECOND LISTEN: while the quick answer is spoken, the larger model hears the same recording. If it heard other words, the text on the
+// screen and in the list is corrected (marked), and a tap on the translation says the corrected one.
+const wordsOf = t => (t || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+function differs(a, b){ const A = wordsOf(a), B = wordsOf(b); if (A.join(' ') === B.join(' ')) return false; const sa = new Set(A), sb = new Set(B); let d = 0; A.forEach(w => { if (!sb.has(w)) d++; }); B.forEach(w => { if (!sa.has(w)) d++; }); return d >= 1; }
+let fixed = null;
+async function second(my, snd, r1){
+  const x = X, t0 = performance.now(); let r2; try { r2 = await written(snd, null, 'gemini-3.6-flash'); } catch(e){ return; }
+  if (!r2 || !r2.ok || r2.lang !== r1.lang || !differs(r1.heard, r2.heard)) { log('second listen: ' + (r2 && r2.ok ? 'same words' : 'no answer') + ' after ' + Math.round(performance.now() - t0) + ' ms'); return; }
+  log('second listen CORRECTED: "' + r1.heard.slice(0, 60) + '" -> "' + r2.heard.slice(0, 60) + '"');
+  for (let i = 0; i < 100 && !x.item && x.my === turn; i++) await new Promise(z => setTimeout(z, 200));          // (the sentence is put in the list when the voice ends)
+  const it = x.item; if (!it) return;
+  it.heard = r2.heard; it.out = r2.said; it.fix = 1; store.set('items', items); if ($('hs').style.display === 'flex') drawHist();
+  const side = r2.lang === theirs ? 'them' : 'me';
+  if (x.my === turn && stageTurn === x.my) { fixed = it; showHeard(r2.heard); showSaid(r2.said); tag(); vanish(12000); }
+  voiceBytes(r2.said, it.to, other(side)).then(v => { if (v) keepSound(it, v); });
+}
+$('b-said').addEventListener('click', () => { const it = fixed; if (!it || state !== 'idle') return; unlock(); const v = fastVoice(it.to);
+  if (v) { const u = new SpeechSynthesisUtterance(it.out); u.voice = v; u.lang = v.lang; u.rate = 1.04; syHold = [u]; syBusy = true; try { SY.cancel(); SY.speak(u); } catch(e){} } else playSaved(it); });
 async function slowSpeak(my, r, why){
   if (T.slow || my !== turn) return; T.slow = true; T.why = why || ''; clearTimeout(watch); clearTimeout(pick); pick = null;
   log('WRITTEN WAY: ' + T.why); lastWhy = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' ' + T.why; store.set('why', lastWhy);
@@ -1054,7 +1116,7 @@ function openSet(){
   $('key').value = key();
   ['me', 'them'].forEach(s => { const e = $('v-' + s); e.innerHTML = ''; VOICES.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = voiceFor(s); });
   $('v-me-l').textContent = 'Voice'; $('v-them-l').textContent = 'Second voice (' + LANGS[theirs].n + ')';
-  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('fast').value = store.get('fast', true) ? '1' : '0'; $('ltfast').value = store.get('ltfast', true) ? '1' : '0'; $('full').checked = fullText(); $('keep').checked = keepMic();
+  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('fast').value = store.get('fast', true) ? '1' : '0'; $('ltfast').value = store.get('ltfast', true) ? '1' : '0'; $('full').checked = fullText(); $('check').checked = store.get('check', true); $('keep').checked = keepMic();
   $('micnow').textContent = (micName ? 'Now: ' + micName + '. ' : '') + 'An outside microphone (wireless clip-on, headset) is used by itself when it is connected. If the voice is too quiet on the phone speaker with "Stays on", switch it off or use an outside speaker.';
   if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(ds => { const e = $('dev'), cur = store.get('dev', ''); e.innerHTML = '<option value="">Automatic</option>';
     ds.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default').forEach((d, k) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Microphone ' + (k + 1); e.appendChild(o); }); e.value = cur; if (e.value !== cur) e.value = ''; }).catch(() => {}); $('live').checked = !!store.get('live', false);
@@ -1071,7 +1133,7 @@ $('m-log').onclick = () => { $('ms').style.display = 'none'; logStart(); };
 $('key').addEventListener('input', () => { const k = $('key').value.trim(); if (k.length >= 20) store.set('key', k); });
 $('save').onclick = () => {
   if ($('key').value.trim()) store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode() || $('dev').value !== store.get('dev', '') || $('keep').checked !== keepMic()) { store.set('mic', $('mic').value); store.set('dev', $('dev').value); store.set('keep', $('keep').checked); micClose(); }
-  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('fast', $('fast').value === '1'); store.set('ltfast', $('ltfast').value === '1'); store.set('full', $('full').checked); store.set('live', $('live').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
+  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('fast', $('fast').value === '1'); store.set('ltfast', $('ltfast').value === '1'); store.set('full', $('full').checked); store.set('check', $('check').checked); store.set('live', $('live').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
 $('report').onclick = () => {
   const txt = 'TALK REPORT\n' + $('diag').textContent + '\n' + navigator.userAgent + '\n' + LOG.join('\n');
@@ -1085,7 +1147,7 @@ function drawHist(){
     const m = document.createElement('div'); m.className = 'm';
     const a = document.createElement('div'); a.className = 'a'; a.textContent = i.heard; const b = document.createElement('div'); b.className = 'b'; b.textContent = i.out;
     if (i.or) { a.classList.add('p'); a.onclick = () => playSaved(i, true); } if (i.au) b.onclick = () => playSaved(i);
-    const c = document.createElement('div'); c.className = 'c'; c.textContent = (new Date(i.at).toDateString() === new Date().toDateString() ? '' : new Date(i.at).toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ') + new Date(i.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (i.ms ? ' · ' + (i.ms / 1000).toFixed(1) + ' s' + (i.way === 'slow' ? ' · slow way: ' + (i.why || '?') : '') : '');
+    const c = document.createElement('div'); c.className = 'c'; c.textContent = (new Date(i.at).toDateString() === new Date().toDateString() ? '' : new Date(i.at).toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ') + new Date(i.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (i.ms ? ' · ' + (i.ms / 1000).toFixed(1) + ' s' + (i.way === 'slow' ? ' · slow way: ' + (i.why || '?') : '') : '') + (i.fix ? ' · corrected' : '');
     const x = document.createElement('button'); x.className = 'x'; x.setAttribute('aria-label', 'Delete'); x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/></svg>';
     x.onclick = () => { d.classList.add('out'); setTimeout(() => { items = items.filter(z => z !== i); store.set('items', items); if (i.au) dropSound(i.at); drawHist(); }, 190); };
     m.append(a, b, c); d.append(m);
@@ -1108,7 +1170,7 @@ setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
 // a newer version of the page is taken at once when the app is opened or brought back (only while nothing is going on)
-const VER = '26';
+const VER = '27';
 function fresh(){ fetch('v.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER && state === 'idle' && sessionStorage.getItem('talk.tried') !== v) { sessionStorage.setItem('talk.tried', v); location.reload(); } }).catch(() => {}); }
 fresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}

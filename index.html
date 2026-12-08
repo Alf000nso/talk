@@ -128,6 +128,9 @@ body.long #hold svg{width:44px;height:44px}
       <div class="row"><span id="v-them-l">Second voice</span><select id="v-them"></select></div>
     </div>
     <div class="foot">Two voices is a trial: it needs two live lines at once and may be slower.</div>
+    <div class="cap">Text</div>
+    <div class="grp"><div class="row"><span>Full text of both languages</span><input type="checkbox" class="sw" id="full"></div></div>
+    <div class="foot">Writes down every word of what was said and of what the voice answered. The first text comes at once; the full text replaces it a moment later.</div>
     <div class="cap">Microphone</div>
     <div class="grp"><div class="row"><span>Hears</span><select id="mic"><option value="wide">Both of you</option><option value="close">Close only (loud place)</option></select></div></div>
     <div class="cap">Help</div>
@@ -175,7 +178,7 @@ const langOf = s => s === 'me' ? mine : theirs;
 const voiceFor = s => store.get('v-' + s, s === 'me' ? 'Charon' : 'Kore');   // the voice that speaks TO that side
 
 /* ---------- screen: the words come up as they are said, then go away ---------- */
-let fade = null;
+let fade = null, stageTurn = -1;
 function words(el, text){
   const w = text.trim() ? text.trim().split(/\s+/) : [];
   if (el._t && text.indexOf(el._t) !== 0) el.innerHTML = '';
@@ -192,7 +195,7 @@ function showHeard(text){ words($('heard'), text); roomy(); appear(); bottom(); 
 function roomy(){ document.body.classList.toggle('long', (($('said')._t || '').length + ($('heard')._t || '').length) > 170); }
 function bottom(){ const st = $('stage'); st.scrollTop = st.scrollHeight; }
 function appear(){ clearTimeout(fade); $('stage').classList.remove('gone'); }
-function wipe(){ clearTimeout(fade); words($('heard'), ''); words($('said'), ''); $('dir').textContent = ''; $('stage').classList.remove('gone'); document.body.classList.remove('long'); }
+function wipe(){ stageTurn = -1; clearTimeout(fade); words($('heard'), ''); words($('said'), ''); $('dir').textContent = ''; $('stage').classList.remove('gone'); document.body.classList.remove('long'); }
 function vanish(after){ clearTimeout(fade); fade = setTimeout(() => { $('stage').classList.add('gone'); fade = setTimeout(wipe, 950); }, after); }
 function note(text){ wipe(); showSaid(text, true); vanish(5000); }
 function tag(){ const s = T.win; if (!s) return; $('why').textContent = T.slow ? 'slow way: ' + (T.why || '?') : ''; $('dir').textContent = (solo ? LANGS[mine].n + ' ⇄ ' + LANGS[theirs].n : LANGS[langOf(s)].n + ' → ' + LANGS[langOf(other(s))].n) + (T.ms ? ' · ' + (T.ms / 1000).toFixed(1) + ' s' : '') + (T.slow ? ' · slow way' + (T.why ? ': ' + T.why : '') : ''); }
@@ -449,7 +452,7 @@ function begin(){
   if (!key()) return openSet();
   const my = ++turn; holding = true;
   T = { win: null, done: false, slow: false, why: '', ms: 0, me: { heard: '', said: '', buf: [], skip: false, done: false }, them: { heard: '', said: '', buf: [], skip: false, done: false } };
-  kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe(); capt = { parts: [], bytes: 0, hz: 24000 };
+  kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe(); capt = { parts: [], bytes: 0, hz: 24000 }; stageTurn = my; X = { my, heard: '', said: '', item: null };
   if (solo) { T[other(solo)].skip = true; T[other(solo)].done = true; }
   ['me', 'them'].forEach(s => { const l = lines[s]; l.fresh(); l.onmsg = m => onLive(s, m, my); l.onfail = () => { if (my === turn && state === 'wait' && !T.win) { T[s].done = true; if (!lines.me.ws && !lines.them.ws) slowWay(my, 'live line dropped (' + (l.err || '?') + ')'); else judge(my); } }; });
   if (stream) return listenNow();
@@ -484,6 +487,7 @@ function endTurn(my){
   micClose();
   tEnd = performance.now(); log('let go: ' + act().map(s => s + (lines[s].ready ? ' ready' : lines[s].ws ? ' connecting' : ' closed')).join(', '));
   const up = lines.me.ready || lines.them.ready;
+  if (fullText() && kept.length) { const x = X; exact(wavOf(kept)).then(t => { if (!t || T.slow && x.my === turn) return; x.heard = t; applyX(x); }); }
   if (!lines.me.ws && !lines.them.ws) return slowWay(my, 'no live line (' + (lines.me.err || lines.them.err || '?') + ')');
   watch = setTimeout(() => { if (my === turn && state === 'wait' && !T.win) slowWay(my, up ? 'live line silent' : 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')'); }, up ? 6000 : 1500);     // the live lines stayed silent: the slower way
 }
@@ -496,7 +500,7 @@ function onLive(side, m, my){
     return judge(my);
   }
   const sc = m.serverContent; if (!sc) return;
-  if (sc.inputTranscription && sc.inputTranscription.text) { L.heard += sc.inputTranscription.text; if (T.win === side || !T.win) showHeard((T[T.win || side].heard || L.heard).trim()); }
+  if (sc.inputTranscription && sc.inputTranscription.text) { L.heard += sc.inputTranscription.text; if (!X.heard && (T.win === side || !T.win)) showHeard((T[T.win || side].heard || L.heard).trim()); }
   if (sc.outputTranscription && sc.outputTranscription.text && !L.skip) { L.said += sc.outputTranscription.text; if (T.win === side) showSaid(L.said.trim()); }
   ((sc.modelTurn && sc.modelTurn.parts) || []).forEach(p => {
     if (!p.inlineData || !p.inlineData.data || L.skip || rec) return;
@@ -525,16 +529,18 @@ function win(side){
   T.win = side; T.ms = Math.round(performance.now() - tEnd); log('voice after ' + T.ms + ' ms (' + side + ')');
   const lose = other(side); if (!T[lose].done && !solo) lines[lose].close();           // the other line is not needed for this sentence
   tag();
-  showHeard((T[side].heard || T[lose].heard).trim()); if (T[side].said.trim()) showSaid(T[side].said.trim());
+  showHeard(X.heard || (T[side].heard || T[lose].heard).trim()); if (T[side].said.trim()) showSaid(T[side].said.trim());
   setState('speak'); T[side].buf.forEach(b => playPCM(b[0], b[1])); T[side].buf = [];
 }
 function finish(){
   if (state === 'idle') return;
-  const s = T.win; if (s) { const o = T[s].said.trim(), h = (T[s].heard || T[other(s)].heard).trim();
+  const s = T.win; if (s) { const o = T[s].said.trim(), h = X.heard || (T[s].heard || T[other(s)].heard).trim();
     const snd = capt && capt.bytes > 2000 ? capt : null; capt = null;
     if (o || snd) { const it = { from: langOf(s), to: langOf(other(s)), heard: h, out: o || '(voice only)', at: Date.now(), ms: T.ms, way: T.slow ? 'slow' : 'live', why: T.why };
-      items.push(it); if (items.length > 80) items = items.slice(-80); store.set('items', items); if (snd) keepSound(it, snd); } }
-  setState('idle'); vanish((T.slow ? 12000 : 4000) + Math.min(20000, ((T.win && T[T.win].said) || '').length * 45)); after();
+      items.push(it); if (items.length > 80) items = items.slice(-80); store.set('items', items); X.item = it; if (snd) keepSound(it, snd);
+      // what the voice really said, written down in full
+      if (snd && fullText() && !T.slow) { const x = X; exact(wavB(snd.parts, snd.bytes, snd.hz)).then(t => { if (!t) return; x.said = t; applyX(x); }); } } }
+  setState('idle'); vanish((T.slow ? 12000 : 6000) + Math.min(20000, ((T.win && T[T.win].said) || '').length * 45)); after();
 }
 function after(){ warm(); if (!document.hidden && !stream) setTimeout(() => { if (state === 'idle' && !document.hidden) micOpen().catch(() => {}); }, 600); }   // (after the last sound is really out of the speaker)      // ready for the next press
 function stopAll(){
@@ -557,6 +563,36 @@ async function post(model, body, ms){
     throw new Error(resp.status === 429 ? 'limit' : msg.slice(0, 140));
   }
   return j;
+}
+// THE FULL TEXT: the live line's own text often drops words, so both recordings (what was said, what the voice answered) are written
+// down once more, word for word, by a quick model; the result replaces the text on the screen and in the list.
+let X = { my: -1, heard: '', said: '', item: null };
+const fullText = () => store.get('full', true);
+function applyX(x){
+  if (x.item) { if (x.heard) x.item.heard = x.heard; if (x.said) x.item.out = x.said; store.set('items', items); if ($('hs').style.display === 'flex') drawHist(); }
+  if (x.my !== turn || stageTurn !== x.my) return;
+  if (x.heard) showHeard(x.heard);
+  if (x.said && T.win) { T[T.win].said = x.said; showSaid(x.said); }
+}
+async function exact(wav){
+  const lt = mine === 'lt' || theirs === 'lt', order = lt ? ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+  const sys = 'Write down exactly what is said in the recording, word for word, in the language it is spoken in (' + LANGS[mine].e + ' or ' + LANGS[theirs].e + '), with normal spelling and punctuation' + (lt ? ' and all Lithuanian letters (ą č ę ė į š ų ū ž)' : '') + '. Every word, also rude ones and slang; nothing left out, nothing added, nothing translated, no comments. If there is no speech, answer with nothing.';
+  for (const m of order) {
+    const cfg = { temperature: 0, maxOutputTokens: 6000 }; if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: 'low' };
+    try {
+      const j = await post(m, { safetySettings: ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT'].map(c => ({ category: 'HARM_CATEGORY_' + c, threshold: 'BLOCK_NONE' })), systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: wav } }, { text: 'Write it down.' }] }], generationConfig: cfg }, 15000);
+      const t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('').trim();
+      if (t) return t;
+    } catch(e){ if (e.message === 'badkey' || e.message === 'offline' || e.message === 'limit') return ''; }
+  }
+  return '';
+}
+function wavB(parts, n, hz){
+  const buf = new Uint8Array(44 + n), v = new DataView(buf.buffer), w = (p, t) => { for (let i = 0; i < t.length; i++) buf[p + i] = t.charCodeAt(i); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, hz, true); v.setUint32(28, hz * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n, true);
+  let o = 44; parts.forEach(c => { buf.set(c, o); o += c.length; });
+  return b64(buf);
 }
 function wavOf(chunks){
   let n = 0; chunks.forEach(c => n += c.length);
@@ -641,7 +677,7 @@ function openSet(){
   $('key').value = key();
   ['me', 'them'].forEach(s => { const e = $('v-' + s); e.innerHTML = ''; VOICES.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = voiceFor(s); });
   $('v-me-l').textContent = 'Voice'; $('v-them-l').textContent = 'Second voice (' + LANGS[theirs].n + ')';
-  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3));
+  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('full').checked = fullText();
   const st = l => l.ready ? 'ready' : l.ws ? 'connecting' : 'not open' + (l.err ? ' (' + l.err + ')' : '');
   $('diag').textContent = (solo ? 'Live line: ' + st(lines[solo]) : 'Live line to ' + LANGS[theirs].n + ': ' + st(lines.me) + ' · to ' + LANGS[mine].n + ': ' + st(lines.them)) + ' · setting level ' + lvl + (lastWhy ? ' · last slow way: ' + lastWhy : '');
   $('set').style.display = 'flex';
@@ -650,7 +686,7 @@ $('gear').onclick = () => { openSet(); stopAll(); };
 $('key').addEventListener('input', () => { const k = $('key').value.trim(); if (k.length >= 20) store.set('key', k); });
 $('save').onclick = () => {
   if ($('key').value.trim()) store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode()) { store.set('mic', $('mic').value); micClose(); }
-  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
+  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('full', $('full').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
 $('report').onclick = () => {
   const txt = 'TALK REPORT\n' + $('diag').textContent + '\n' + navigator.userAgent + '\n' + LOG.join('\n');

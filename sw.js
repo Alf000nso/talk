@@ -1,5 +1,5 @@
 // the page opens even with a weak signal: the newest copy when the network answers, the kept copy otherwise
-const C = 'talk-14';
+const C = 'talk-15';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'manifest.json', 'icon-180.png']))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

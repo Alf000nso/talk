@@ -158,13 +158,14 @@ header{display:flex;align-items:center;gap:6px;padding:10px 10px}
     <div class="cap">Voice</div>
     <div class="grp">
       <div class="row"><span>Speaks</span><select id="fast"><option value="1">At once (phone's voice)</option><option value="0">Natural (Gemini, slower)</option></select></div>
+      <div class="row"><span>Lithuanian</span><select id="ltfast"><option value="1">Fast</option><option value="0">Careful (slower)</option></select></div>
       <div class="row"><span>Loudness</span><select id="loud"><option value="1">Normal</option><option value="2">Loud</option><option value="3">Very loud</option></select></div>
       <div class="row"><span id="v-me-l">Voice</span><select id="v-me"></select></div>
       <div class="row"><span>Live line (trial)</span><input type="checkbox" class="sw" id="live"></div>
       <div class="row"><span>Two voices, one per language</span><input type="checkbox" class="sw" id="dual"></div>
       <div class="row"><span id="v-them-l">Second voice</span><select id="v-them"></select></div>
     </div>
-    <div class="foot">"At once" uses the voice built into this phone: it starts with the first words, with no waiting. Lithuanian is always spoken by Gemini (phones have no Lithuanian voice). A better phone voice: iPhone Settings › Accessibility › Spoken Content › Voices, download an "Enhanced" one. Normally every sentence is written down, checked that it really is in the other language, then spoken. The live line can be quicker when Gemini allows it, but its direction cannot be checked; it is never used with Lithuanian. Two voices needs the live line.</div>
+    <div class="foot">"At once" uses the voice built into this phone: it starts with the first words, with no waiting. Lithuanian is spoken by the phone too when it has a Lithuanian voice, else by Gemini. Lithuanian "Fast" uses the same quick model as the other languages; "Careful" listens with the larger one, which is slower. A better phone voice: iPhone Settings › Accessibility › Spoken Content › Voices, download an "Enhanced" one. Normally every sentence is written down, checked that it really is in the other language, then spoken. The live line can be quicker when Gemini allows it, but its direction cannot be checked; it is never used with Lithuanian. Two voices needs the live line.</div>
     <div class="cap">Text</div>
     <div class="grp"><div class="row"><span>Full text of both languages</span><input type="checkbox" class="sw" id="full"></div></div>
     <div class="foot">Writes down every word of what was said and of what the voice answered. The first text comes at once; the full text replaces it a moment later.</div>
@@ -823,7 +824,7 @@ async function written(wav, on){
   const sys = 'You are an interpreter between ' + A + ' and ' + B + '. The recording is one person speaking ' + A + ' or ' + B + '. Answer in this order. "lang": "' + mine + '" or "' + theirs + '" for the language that was spoken, "none" (texts empty) when there was no understandable speech. "heard": every word that was said, written in the language it was said in; listen to the whole recording first, then write it exactly, keeping names, numbers and small words like "not" right; when a word is unclear take the one that fits the sentence and the conversation. "translation": the same in the other language, the way a native speaker would say it out loud; never answer or comment, only translate; everything is translated at full strength, also swearing, insults and vulgar words, never softened or left out; slang and idioms are understood by their meaning and given back as the matching everyday slang of the other language, never word for word; names, numbers and prices exactly. THE DIRECTION IS FIXED: speech in ' + A + ' is translated into ' + B + ', speech in ' + B + ' is translated into ' + A + '. "translation" is ALWAYS in the other language than "heard", never in the same one: ' + A + ' speech must never come back as ' + A + ', ' + B + ' speech never as ' + B + '.' +
     (lt ? '\n' + LT_OUT.replace(/Pronounce every word[^\n]*/, 'Write with all Lithuanian letters (ą č ę ė į š ų ū ž).') + LT_IN : '') + (en ? '\n' + EN_IN : '');
   const schema = { type: 'OBJECT', properties: { lang: { type: 'STRING', enum: [mine, theirs, 'none'] }, heard: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['lang', 'heard', 'translation'], propertyOrdering: ['lang', 'heard', 'translation'] };
-  const order = lt ? ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+  const order = lt && !store.get('ltfast', true) ? ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];      // (Lithuanian 'Careful' = the larger model first)
   const last = items.slice(-5).map(i => '- ' + i.heard + '  =  ' + i.out).join('\n');
   const parts = []; if (last) parts.push({ text: 'The conversation so far, only so that names and the subject are heard right (do not translate this again):\n' + last });
   parts.push({ inlineData: { mimeType: 'audio/wav', data: wav } }, { text: 'The recording is what was just said.' });
@@ -838,9 +839,10 @@ async function written(wav, on){
     return r;
   };
   let err = 'no answer';
-  for (const m of order) {
+  const todo = order.slice();
+  while (todo.length) { const m = todo.shift();
     const cfg = { temperature: 0.1, maxOutputTokens: 6000, responseMimeType: 'application/json', responseSchema: schema };
-    if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: 'low' };
+    if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: think };
     const body = { safetySettings: safety, systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts }], generationConfig: cfg };
     // 1. read while it is written
     if (on && txtStream) try {
@@ -870,6 +872,7 @@ async function written(wav, on){
       } else { clearTimeout(tm); const st = resp.status; let msg = ''; try { msg = ((await resp.json()).error || {}).message || ''; } catch(e){}
         if (/api[ _]key|API_KEY_INVALID|unauthenticated/i.test(msg) || st === 401) { err = 'badkey'; break; }
         if (st === 429) { err = 'limit'; continue; }
+        if (st === 400 && cfg.thinkingConfig && think === 'minimal') { think = 'low'; store.set('think', 'low'); log('the least thinking is not accepted (' + msg.slice(0, 60) + '): low from now on'); todo.unshift(m); continue; }
         if (st === 400 || st === 404) { txtStream = false; log('the translation cannot be read while written (' + st + ' ' + msg.slice(0, 80) + '), fetched whole from now on'); }
       }
     } catch(e){ log('written stream: ' + (e.message || e)); if (navigator.onLine === false) { err = 'offline'; break; } }
@@ -884,7 +887,7 @@ async function written(wav, on){
   }
   return { ok: false, err };
 }
-let txtStream = true;
+let txtStream = true, think = store.get('think', 'minimal');
 
 // THE VOICE, piece by piece: the first sentence is sent to the voice model the moment it is written, the rest in larger pieces;
 // all are asked for at once and played in order, each while it is still arriving.
@@ -898,7 +901,7 @@ function speaker(my){
     for (;;) {
       const rest = text.slice(sp.cut); let n = -1;
       if (whole) n = rest.length;
-      else { const min = sp.pv ? 10 : sp.pieces.length ? 70 : 14, re = sp.pv ? /[.!?…,;:]["»”)]?\s/g : /[.!?…]["»”)]?\s/g;    // (the phone's voice starts at the first comma already)
+      else { const min = sp.pv ? 10 : sp.pieces.length ? 70 : 18, re = sp.pv || !sp.pieces.length ? /[.!?…,;:]["»”)]?\s/g : /[.!?…]["»”)]?\s/g;    // (the phone's voice starts at the first comma already)
         let m; while ((m = re.exec(rest))) { if (m.index + 1 >= min) { n = m.index + m[0].length; break; } } }
       if (n <= 0) break;
       const t = rest.slice(0, n).trim(); sp.cut += n; if (t) { const p = { text: t, chunks: [], played: 0, done: false, dead: false }; sp.pieces.push(p); if (sp.pv) say(p); else voice(p); }
@@ -1051,7 +1054,7 @@ function openSet(){
   $('key').value = key();
   ['me', 'them'].forEach(s => { const e = $('v-' + s); e.innerHTML = ''; VOICES.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = voiceFor(s); });
   $('v-me-l').textContent = 'Voice'; $('v-them-l').textContent = 'Second voice (' + LANGS[theirs].n + ')';
-  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('fast').value = store.get('fast', true) ? '1' : '0'; $('full').checked = fullText(); $('keep').checked = keepMic();
+  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('fast').value = store.get('fast', true) ? '1' : '0'; $('ltfast').value = store.get('ltfast', true) ? '1' : '0'; $('full').checked = fullText(); $('keep').checked = keepMic();
   $('micnow').textContent = (micName ? 'Now: ' + micName + '. ' : '') + 'An outside microphone (wireless clip-on, headset) is used by itself when it is connected. If the voice is too quiet on the phone speaker with "Stays on", switch it off or use an outside speaker.';
   if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(ds => { const e = $('dev'), cur = store.get('dev', ''); e.innerHTML = '<option value="">Automatic</option>';
     ds.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default').forEach((d, k) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Microphone ' + (k + 1); e.appendChild(o); }); e.value = cur; if (e.value !== cur) e.value = ''; }).catch(() => {}); $('live').checked = !!store.get('live', false);
@@ -1068,7 +1071,7 @@ $('m-log').onclick = () => { $('ms').style.display = 'none'; logStart(); };
 $('key').addEventListener('input', () => { const k = $('key').value.trim(); if (k.length >= 20) store.set('key', k); });
 $('save').onclick = () => {
   if ($('key').value.trim()) store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode() || $('dev').value !== store.get('dev', '') || $('keep').checked !== keepMic()) { store.set('mic', $('mic').value); store.set('dev', $('dev').value); store.set('keep', $('keep').checked); micClose(); }
-  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('fast', $('fast').value === '1'); store.set('full', $('full').checked); store.set('live', $('live').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
+  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('fast', $('fast').value === '1'); store.set('ltfast', $('ltfast').value === '1'); store.set('full', $('full').checked); store.set('live', $('live').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
 $('report').onclick = () => {
   const txt = 'TALK REPORT\n' + $('diag').textContent + '\n' + navigator.userAgent + '\n' + LOG.join('\n');
@@ -1105,7 +1108,7 @@ setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
 // a newer version of the page is taken at once when the app is opened or brought back (only while nothing is going on)
-const VER = '25';
+const VER = '26';
 function fresh(){ fetch('v.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER && state === 'idle' && sessionStorage.getItem('talk.tried') !== v) { sessionStorage.setItem('talk.tried', v); location.reload(); } }).catch(() => {}); }
 fresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}

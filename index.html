@@ -168,7 +168,6 @@ header{display:flex;align-items:center;gap:6px;padding:10px 10px}
       <div class="row"><span>Speaks</span><select id="fast"><option value="1">At once (phone's voice)</option><option value="0">Natural (Gemini, slower)</option></select></div>
       <div class="row"><span>Lithuanian</span><select id="ltfast"><option value="0">Careful (best)</option><option value="1">Fast (more mistakes)</option></select></div>
       <div class="row"><span>Lithuanian voice</span><select id="v-lt"></select></div>
-      <div class="row"><span>Lithuanian pronunciation help</span><input type="checkbox" class="sw" id="lthelp"></div>
       <div class="row"><button id="lttry" style="border:0;background:none;color:var(--tint);font-size:16px;padding:0">Hear the Lithuanian voice</button></div>
       <div class="row"><span>Loudness</span><select id="loud"><option value="1">Normal</option><option value="2">Loud</option><option value="3">Very loud</option></select></div>
       <div class="row"><span id="v-me-l">Voice</span><select id="v-me"></select></div>
@@ -176,7 +175,7 @@ header{display:flex;align-items:center;gap:6px;padding:10px 10px}
       <div class="row"><span>Two voices, one per language</span><input type="checkbox" class="sw" id="dual"></div>
       <div class="row"><span id="v-them-l">Second voice</span><select id="v-them"></select></div>
     </div>
-    <div class="foot">"At once" uses the voice built into this phone: it starts with the first words, with no waiting. Lithuanian is always spoken by Gemini's voice. The voices do not pronounce Lithuanian equally well: pick one under "Lithuanian voice", tap "Hear the Lithuanian voice", and keep the one that says it right. If the voice ever reads out an English instruction before the sentence, switch "pronunciation help" off. Lithuanian "Careful" hears and translates with the larger model; "Fast" uses the quick one and makes more mistakes. A better phone voice: iPhone Settings › Accessibility › Spoken Content › Voices, download an "Enhanced" one. Normally every sentence is written down, checked that it really is in the other language, then spoken. The live line can be quicker when Gemini allows it, but its direction cannot be checked; it is never used with Lithuanian. Two voices needs the live line.</div>
+    <div class="foot">"At once" uses the voice built into this phone: it starts with the first words, with no waiting. Lithuanian is always spoken by Gemini's voice. The voices do not pronounce Lithuanian equally well: pick one under "Lithuanian voice", tap "Hear the Lithuanian voice", and keep the one that says it right. Lithuanian "Careful" hears and translates with the larger model; "Fast" uses the quick one and makes more mistakes. A better phone voice: iPhone Settings › Accessibility › Spoken Content › Voices, download an "Enhanced" one. Normally every sentence is written down, checked that it really is in the other language, then spoken. The live line can be quicker when Gemini allows it, but its direction cannot be checked; it is never used with Lithuanian. Two voices needs the live line.</div>
     <div class="cap">Text</div>
     <div class="grp"><div class="row"><span>Second listen (corrects the text)</span><input type="checkbox" class="sw" id="check"></div><div class="row"><span>Full text of both languages</span><input type="checkbox" class="sw" id="full"></div></div>
     <div class="foot">Second listen: the answer comes from the quick model; the larger one then hears the same recording and, if it heard other words, corrects the text (marked "corrected", tap it to hear). Full text writes down every word of what was said and of what the voice answered. The first text comes at once; the full text replaces it a moment later.</div>
@@ -500,7 +499,7 @@ let ltCode = true;
 const vName = (lang, side) => (lang === 'lt' && store.get('v-lt', '')) || (solo ? voiceFor('me') : voiceFor(side));
 function ttsBody(text, lang, voice){
   const sc = { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }; if (lang === 'lt' && ltCode) sc.languageCode = 'lt-LT';
-  return { contents: [{ parts: [{ text: lang === 'lt' && store.get('lthelp', true) ? LT_SAY + text : text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: sc } };
+  return { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: sc } };
 }
 // take(bytes, hz) gets the sound as it arrives; alive() = still wanted. True when there was sound.
 async function tts(text, lang, voice, take, alive, wholeOnly){
@@ -1130,7 +1129,7 @@ function openSet(){
   $('key').value = key();
   ['me', 'them'].forEach(s => { const e = $('v-' + s); e.innerHTML = ''; VOICES.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = voiceFor(s); });
   $('v-me-l').textContent = 'Voice'; $('v-them-l').textContent = 'Second voice (' + LANGS[theirs].n + ')';
-  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('fast').value = store.get('fast', true) ? '1' : '0'; { const e = $('v-lt'); e.innerHTML = '<option value="">Same as the others</option>'; ALLV.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = store.get('v-lt', ''); } $('lthelp').checked = store.get('lthelp', true); $('ltfast').value = ltQuick() ? '1' : '0'; $('full').checked = fullText(); $('check').checked = store.get('check', true); $('keep').checked = keepMic();
+  $('mic').value = micMode(); $('dual').checked = !!store.get('dual', false); $('loud').value = String(store.get('loud', 3)); $('fast').value = store.get('fast', true) ? '1' : '0'; { const e = $('v-lt'); e.innerHTML = '<option value="">Same as the others</option>'; ALLV.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; e.appendChild(o); }); e.value = store.get('v-lt', ''); } $('ltfast').value = ltQuick() ? '1' : '0'; $('full').checked = fullText(); $('check').checked = store.get('check', true); $('keep').checked = keepMic();
   $('micnow').textContent = (micName ? 'Now: ' + micName + '. ' : '') + 'An outside microphone (wireless clip-on, headset) is used by itself when it is connected. If the voice is too quiet on the phone speaker with "Stays on", switch it off or use an outside speaker.';
   if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(ds => { const e = $('dev'), cur = store.get('dev', ''); e.innerHTML = '<option value="">Automatic</option>';
     ds.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default').forEach((d, k) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Microphone ' + (k + 1); e.appendChild(o); }); e.value = cur; if (e.value !== cur) e.value = ''; }).catch(() => {}); $('live').checked = !!store.get('live', false);
@@ -1147,9 +1146,9 @@ $('m-log').onclick = () => { $('ms').style.display = 'none'; logStart(); };
 $('key').addEventListener('input', () => { const k = $('key').value.trim(); if (k.length >= 20) store.set('key', k); });
 $('save').onclick = () => {
   if ($('key').value.trim()) store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode() || $('dev').value !== store.get('dev', '') || $('keep').checked !== keepMic()) { store.set('mic', $('mic').value); store.set('dev', $('dev').value); store.set('keep', $('keep').checked); micClose(); }
-  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('fast', $('fast').value === '1'); store.set('v-lt', $('v-lt').value); store.set('lthelp', $('lthelp').checked); store.set('ltq', $('ltfast').value === '1' ? 'fast' : 'careful'); store.set('full', $('full').checked); store.set('check', $('check').checked); store.set('live', $('live').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
+  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('loud', +$('loud').value); store.set('fast', $('fast').value === '1'); store.set('v-lt', $('v-lt').value); store.set('ltq', $('ltfast').value === '1' ? 'fast' : 'careful'); store.set('full', $('full').checked); store.set('check', $('check').checked); store.set('live', $('live').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
-$('lttry').onclick = () => { if (!key() && !$('key').value.trim()) return; if ($('key').value.trim()) store.set('key', $('key').value.trim()); unlock(); stopSound(); store.set('v-lt', $('v-lt').value); store.set('lthelp', $('lthelp').checked);
+$('lttry').onclick = () => { if (!key() && !$('key').value.trim()) return; if ($('key').value.trim()) store.set('key', $('key').value.trim()); unlock(); stopSound(); store.set('v-lt', $('v-lt').value);
   const b = $('lttry'), my = ++tryN; b.textContent = 'One moment…';
   tts('Laba diena! Atsiprašau, ar galėtumėte pasakyti, kur yra artimiausia vaistinė? Šiandien labai gražus oras, todėl eisime pasivaikščioti prie ežero. Ačiū jums, viso gero!', 'lt', vName('lt', 'me'), (u, r) => { b.textContent = 'Hear the Lithuanian voice'; playPCM(u, r); }, () => my === tryN)
     .then(ok => { b.textContent = ok ? 'Hear the Lithuanian voice' : 'No voice came. Try again.'; }, e => { b.textContent = e.message === 'badkey' ? 'The key was not accepted' : 'No internet'; }); };
@@ -1189,7 +1188,7 @@ setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
 // a newer version of the page is taken at once when the app is opened or brought back (only while nothing is going on)
-const VER = '32';
+const VER = '33';
 function fresh(){ fetch('v.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER && state === 'idle' && sessionStorage.getItem('talk.tried') !== v) { sessionStorage.setItem('talk.tried', v); location.reload(); } }).catch(() => {}); }
 fresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}

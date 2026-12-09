@@ -170,7 +170,7 @@ header{display:flex;align-items:center;gap:6px;padding:10px 10px}
       <div class="row"><span>Lithuanian</span><select id="ltfast"><option value="0">Careful (best)</option><option value="1">Fast (more mistakes)</option></select></div>
       <div class="row"><span>Lithuanian voice</span><select id="v-lt"></select></div>
       <div class="row"><button id="lttry" style="border:0;background:none;color:var(--tint);font-size:16px;padding:0">Hear the Lithuanian voice</button></div>
-      <div class="row"><span>Loudness</span><select id="loud"><option value="1">Normal</option><option value="2">Loud</option><option value="3">Very loud</option><option value="4">Maximum</option></select></div>
+      <div class="row"><span>Loudness</span><select id="loud"><option value="0">Plain (no processing)</option><option value="1">Normal</option><option value="2">Loud</option><option value="3">Very loud</option><option value="4">Maximum</option></select></div>
       <div class="row"><span id="v-me-l">Voice</span><select id="v-me"></select></div>
       <div class="row"><span>Live line (trial)</span><input type="checkbox" class="sw" id="live"></div>
       <div class="row"><span>Two voices, one per language</span><input type="checkbox" class="sw" id="dual"></div>
@@ -259,7 +259,7 @@ function tag(){
   let from = langOf(s), to = langOf(other(s));
   if (solo && !T.slow) { const g = langIn($('heard')._t || ''); if (g) { from = g; to = g === mine ? theirs : mine; } else from = to = ''; }   // one live line: the direction is read from the text
   $('l-heard').textContent = from ? LANGS[from].n : ''; $('l-said').textContent = to ? LANGS[to].n : '';
-  $('dir').textContent = fixed ? 'corrected · tap to hear' : T.ms ? (T.ms / 1000).toFixed(1) + ' s' + (T.slow ? (T.pv ? ' · phone voice' : ' · Gemini voice') : '') : '';
+  $('dir').textContent = T.nov ? 'no voice: ' + (T.nov === 'limit' ? 'Gemini\'s voice is over its limit' : T.nov) : fixed ? 'corrected · tap to hear' : T.ms ? (T.ms / 1000).toFixed(1) + ' s' + (T.slow ? (T.pv ? ' · phone voice' : ' · Gemini voice') : '') : '';
 }
 function setState(s){ state = s; $('hold').className = s === 'idle' ? (table ? 'table' : '') : s; $('hint').textContent = table ? (s === 'idle' ? 'Table mode: just talk. Tap to stop.' : s === 'listen' ? 'Listening…' : ' ') : 'Hold and speak'; }
 function drawLangs(){
@@ -523,8 +523,9 @@ function ttsBody(text, lang, voice){
   return { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: sc } };
 }
 // take(bytes, hz) gets the sound as it arrives; alive() = still wanted. True when there was sound.
+let ttsWhy = '';
 async function tts(text, lang, voice, take, alive, wholeOnly){
-  let got = false;
+  let got = false, why = '';
   const on = j => { ((((j.candidates || [])[0] || {}).content || {}).parts || []).forEach(q => { if (!q.inlineData || !q.inlineData.data || !alive()) return;
     let u = bytes(q.inlineData.data); const mime = q.inlineData.mimeType || ''; if (/wav/i.test(mime)) u = u.subarray(44); got = true; take(u, hz(mime)); }); };
   for (const m of (lang === 'lt' ? ['gemini-3.8-flash-tts'] : ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'])) {
@@ -538,17 +539,20 @@ async function tts(text, lang, voice, take, alive, wholeOnly){
           const rd = resp.body.getReader(), dec = new TextDecoder(); let buf = '';
           for (;;) { const { done, value } = await rd.read(); if (done) break; if (!alive()) { try { rd.cancel(); } catch(e){} break; }
             buf += dec.decode(value, { stream: true }); let i;
-            while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line.indexOf('data:') === 0) { try { on(JSON.parse(line.slice(5))); } catch(e){} } } }
+            while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line.indexOf('data:') === 0) { let j = null; try { j = JSON.parse(line.slice(5)); } catch(e){} if (j) { try { on(j); } catch(e){ why = 'the sound could not be played (' + (e.message || e) + ')'; log('voice piece: ' + why); } } } } }
           clearTimeout(tm);
-        } else { clearTimeout(tm); if (resp.status === 400 && coded) refused = true; else if (resp.status === 400 || resp.status === 404) { ttsStream = false; log('voice cannot be streamed (' + resp.status + '), fetched whole from now on'); } }
+        } else { clearTimeout(tm); let msg = ''; try { msg = ((await resp.json()).error || {}).message || ''; } catch(e){} why = resp.status === 429 ? 'limit' : resp.status + ' ' + msg.slice(0, 90); log('voice ' + m + ': ' + why);
+          if (resp.status === 429) break;
+          if (resp.status === 400 && coded) refused = true; else if (resp.status === 400 || resp.status === 404) { ttsStream = false; log('voice cannot be streamed (' + resp.status + '), fetched whole from now on'); } }
       } catch(e){ log('voice stream: ' + (e.message || e)); }
       if (got || !alive()) return got;
-      if (!refused) try { on(await post(m, body, wholeOnly ? 20000 : 16000)); } catch(e){ if (e.message === 'badkey' || e.message === 'offline') throw e; if (coded && e.message !== 'limit') refused = true; }
+      if (!refused) try { on(await post(m, body, wholeOnly ? 20000 : 16000)); } catch(e){ if (e.message === 'badkey' || e.message === 'offline') throw e; why = e.message || 'error'; log('voice ' + m + ' (whole): ' + why); if (coded && e.message !== 'limit') refused = true; }
       if (got) return true;
       if (refused && n === 0) { if (ltCode) { ltCode = false; log('the voice does not take the language name: asked without it from now on'); } continue; }
       break;
     }
   }
+  if (!got && alive()) { ttsWhy = why || 'Gemini sent no sound'; log('NO VOICE: ' + ttsWhy); }
   return got;
 }
 let vHot = 0, vFloor = 0.004, vSpeech = 0, vQuiet = 0, vMute = 0;
@@ -622,10 +626,11 @@ function playPCM(u8, hz){
   // LOUD AND CLEAR on a small speaker (user 2026-12-09: "as loud as possible so the voice is loud and clear"): the deep rumble a phone speaker
   // cannot play is taken out (it only eats loudness), the range where speech is understood (around 3 kHz) is lifted, the quiet parts of the
   // voice are brought up to the loud ones, and the peaks are rounded off softly instead of crackling.
-  if (!lim) lim = voiceChain(ctx);
-  if (!outG) { outG = ctx.createGain(); outG.connect(lim); }
-  outG.gain.cancelScheduledValues(0); outG.gain.value = loud();
-  const s = ctx.createBufferSource(); s.buffer = buf; try { s.connect(outG); } catch(e){ s.connect(ctx.destination); }
+  const plain = store.get('vol', 4) === 0;
+  try { if (!lim) lim = plain ? ctx.destination : voiceChain(ctx);
+    if (!outG) { outG = ctx.createGain(); outG.connect(lim); }
+    outG.gain.cancelScheduledValues(0); outG.gain.value = plain ? 1 : loud(); } catch(e){ log('sound path: ' + (e.message || e)); outG = null; }
+  const s = ctx.createBufferSource(); s.buffer = buf; try { s.connect(outG || ctx.destination); } catch(e){ s.connect(ctx.destination); }
   if (ctx.state !== 'running') ctx.resume();
   const t = Math.max(ctx.currentTime + (sources.length ? 0.01 : 0.04), playAt);
   s.start(t); playAt = t + buf.duration; sources.push(s);
@@ -1059,7 +1064,7 @@ function speaker(my){
         if (!sp.any) { sp.any = true; T.ms = Math.round(performance.now() - tEnd); log('voice after ' + T.ms + ' ms'); setState('speak'); tag(); }
         playPCM(c[0], c[1]); }
       if (p.done) sp.idx++; else break; }
-    if (sp.whole && sp.idx >= sp.pieces.length) sp.done();
+    if (sp.whole && sp.idx >= sp.pieces.length) { if (!sp.any && sp.pieces.length && my === turn) { T.nov = ttsWhy || 'no sound came'; tag(); } sp.done(); }
   };
   // the phone's own voice: no waiting at all. If the phone refuses or stays silent, Gemini's voice takes the piece over.
   const say = p => {
@@ -1216,12 +1221,12 @@ $('m-log').onclick = () => { $('ms').style.display = 'none'; logStart(); };
 $('key').addEventListener('input', () => { const k = $('key').value.trim(); if (k.length >= 20) store.set('key', k); });
 $('save').onclick = () => {
   if ($('key').value.trim()) store.set('key', $('key').value.trim()); store.set('v-me', $('v-me').value); store.set('v-them', $('v-them').value); if ($('mic').value !== micMode() || $('dev').value !== store.get('dev', '') || $('keep').checked !== keepMic()) { store.set('mic', $('mic').value); store.set('dev', $('dev').value); store.set('keep', $('keep').checked); micClose(); }
-  $('set').style.display = 'none'; store.set('dual', $('dual').checked); store.set('vol', +$('loud').value); store.set('pvoice', $('fast').value === '1'); store.set('v-lt', $('v-lt').value); store.set('ltq', $('ltfast').value === '1' ? 'fast' : 'careful'); store.set('full', $('full').checked); store.set('check', $('check').checked); store.set('live', $('live').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
+  $('set').style.display = 'none'; store.set('dual', $('dual').checked); if (+$('loud').value !== store.get('vol', 4)) { lim = null; outG = null; } store.set('vol', +$('loud').value); store.set('pvoice', $('fast').value === '1'); store.set('v-lt', $('v-lt').value); store.set('ltq', $('ltfast').value === '1' ? 'fast' : 'careful'); store.set('full', $('full').checked); store.set('check', $('check').checked); store.set('live', $('live').checked); solo = $('dual').checked ? null : 'me'; lines.me.dead = lines.them.dead = 0; liveOff = 0; liveBad = 0; lines.me.close(); lines.them.close(); badKey = false; warm(); if (!key()) note('A Gemini key is needed. Open settings.');
 };
 $('lttry').onclick = () => { if (!key() && !$('key').value.trim()) return; if ($('key').value.trim()) store.set('key', $('key').value.trim()); unlock(); stopSound(); store.set('v-lt', $('v-lt').value);
   const b = $('lttry'), my = ++tryN; b.textContent = 'One moment…';
   tts('Laba diena! Atsiprašau, ar galėtumėte pasakyti, kur yra artimiausia vaistinė? Šiandien labai gražus oras, todėl eisime pasivaikščioti prie ežero. Ačiū jums, viso gero!', 'lt', vName('lt', 'me'), (u, r) => { b.textContent = 'Hear the Lithuanian voice'; playPCM(u, r); }, () => my === tryN)
-    .then(ok => { b.textContent = ok ? 'Hear the Lithuanian voice' : 'No voice came. Try again.'; }, e => { b.textContent = e.message === 'badkey' ? 'The key was not accepted' : 'No internet'; }); };
+    .then(ok => { b.textContent = ok ? 'Hear the Lithuanian voice' : 'No voice: ' + (ttsWhy === 'limit' ? 'Gemini\'s voice is over its limit' : ttsWhy); }, e => { b.textContent = e.message === 'badkey' ? 'The key was not accepted' : 'No internet'; }); };
 let tryN = 0;
 $('report').onclick = () => {
   const txt = 'TALK REPORT\n' + $('diag').textContent + '\n' + navigator.userAgent + '\n' + LOG.join('\n');
@@ -1305,7 +1310,7 @@ setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
 // a newer version of the page is taken at once when the app is opened or brought back (only while nothing is going on)
-const VER = '39';
+const VER = '40';
 function fresh(){ fetch('v.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER && state === 'idle' && sessionStorage.getItem('talk.tried') !== v) { sessionStorage.setItem('talk.tried', v); location.reload(); } }).catch(() => {}); }
 fresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}

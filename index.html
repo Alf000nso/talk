@@ -109,6 +109,7 @@ header{display:flex;align-items:center;gap:6px;padding:10px 10px}
 .h-row .x{flex:none;width:40px;height:40px;border:0;background:none;display:flex;align-items:center;justify-content:center;padding:0}
 .h-row .x svg{width:20px;height:20px;stroke:var(--red);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .h-row .x:active{opacity:.5}
+.h-row .x.busy{opacity:.35;pointer-events:none}.h-row .x.rdy svg{stroke:#fff}.h-row .x.rdy{background:var(--tint);border-radius:50%;width:34px;height:34px;margin:0 1px}
 .h-row .x{width:36px}
 .h-row .x.t svg{stroke:var(--tint)}
 .h-row .x.s svg{stroke:var(--txt3)}
@@ -572,7 +573,7 @@ function onAudio(ev){
   const u8 = new Uint8Array(new Int16Array(out).buffer);
   if (logOn) return logFeed(u8, raw, n / rate);
   if (!rec) { if (state === 'wait' || state === 'speak') { pre = []; return; } pre.push(u8); if (pre.length > PRE) pre.shift(); return; }   // (its own voice from the speaker is never kept)                   // the last half second before the press is kept
-  kept.push(u8); sendAudio(u8);                                                            // sent while you speak: the answer can start the moment you let go
+  kept.push(u8); specFeed(u8); sendAudio(u8);                                                            // sent while you speak: the answer can start the moment you let go
   $('hold').querySelector('i').style.transform = 'scale(' + (1 + Math.min(0.25, peak * 0.5)) + ')';
   if (state === 'listen' && performance.now() / 1000 - tListen >= MAX_LEN) release();
 }
@@ -656,7 +657,7 @@ function begin(){
   if (navigator.onLine === false) { holding = false; if (table) tableOff(); return note('No internet. Your starred sentences still play: open the list.'); }
   const my = ++turn; holding = true;
   T = { win: null, done: false, slow: false, noLive: false, why: '', ms: 0, me: { heard: '', said: '', buf: [], skip: false, done: false }, them: { heard: '', said: '', buf: [], skip: false, done: false } };
-  fixed = null; hot(); kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe(); capt = { parts: [], bytes: 0, hz: 24000 }; stageTurn = my; X = { my, heard: '', said: '', item: null, r: null };
+  fixed = null; hot(); specReset(); kept = []; stopSound(); clearTimeout(watch); clearTimeout(pick); wipe(); capt = { parts: [], bytes: 0, hz: 24000 }; stageTurn = my; X = { my, heard: '', said: '', item: null, r: null };
   if (solo) { T[other(solo)].skip = true; T[other(solo)].done = true; }
   ['me', 'them'].forEach(s => { const l = lines[s]; l.fresh(); l.onmsg = m => onLive(s, m, my); l.onfail = () => { if (my === turn && state === 'wait' && !T.win) { T[s].done = true; judge(my); } }; });
   if (stream) return listenNow();
@@ -690,7 +691,7 @@ function endTurn(my){
   act().forEach(s => lines[s].send({ realtimeInput: { activityEnd: {} } }));
   if (!keepMic()) micClose();              // (staying open = the phone asks for the microphone only once)
   tEnd = performance.now(); log('let go: ' + act().map(s => s + (lines[s].ready ? ' ready' : lines[s].ws ? ' connecting' : ' closed')).join(', ') + (liveOff ? ' (live line resting)' : ''));
-  if (noLive()) return writtenTurn(my);
+  if (noLive()) { const W = SP; SP = null; return writtenTurn(my, W); }
   const any = act().some(s => lines[s].ws), up = act().some(s => lines[s].ready), x = X;
   const why0 = noLive() ? 'checked written way' : !any ? (liveOff ? 'live line resting after failing' : 'no live line (' + (lines.me.err || lines.them.err || '?') + ')') : !up ? 'live line not open (' + (lines.me.err || lines.them.err || 'still connecting') + ')' : '';
   written(sound(tight(kept))).then(r => {
@@ -767,7 +768,7 @@ function finish(){
 }
 function after(){ vMute = performance.now() + 500; pre = []; warm(); if (!document.hidden && !stream) setTimeout(() => { if (state === 'idle' && !document.hidden) micOpen().then(() => { vHot = 0; }).catch(() => {}); }, table ? 450 : 600); }   // (after the last sound is really out of the speaker)      // ready for the next press
 function stopAll(){
-  turn++; holding = false; rec = false; if (typeof finger !== 'undefined') finger = null; clearTimeout(tailT); clearTimeout(watch); clearTimeout(pick); pick = null; stopSound();
+  turn++; holding = false; rec = false; specDrop(); if (typeof finger !== 'undefined') finger = null; clearTimeout(tailT); clearTimeout(watch); clearTimeout(pick); pick = null; stopSound();
   ['me', 'them'].forEach(s => { if (lines[s].busy) lines[s].close(); });
   setState('idle'); wipe();
 }
@@ -929,13 +930,13 @@ async function written(wav, on, only){
   };
   let err = 'no answer';
   const todo = only ? [only] : order.slice();
-  while (todo.length) { const m = todo.shift();
+  while (todo.length) { const m = todo.shift(); if (on && on.dead) return { ok: false, err: 'dropped' };
     const cfg = { temperature: 0.1, maxOutputTokens: 6000, responseMimeType: 'application/json', responseSchema: schema };
     if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: lt && store.get('ltthink', false) ? 'low' : think };
     const body = { safetySettings: safety, systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts }], generationConfig: cfg };
     // 1. read while it is written
     if (on && txtStream) try {
-      const c = new AbortController(), tm = setTimeout(() => c.abort(), 25000);
+      const c = new AbortController(), tm = setTimeout(() => c.abort(), 25000); on.cancel = () => { on.dead = true; try { c.abort(); } catch(e){} };
       const resp = await fetch(REST + m + ':streamGenerateContent?alt=sse', { method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key() }, body: JSON.stringify(body) });
       if (resp.ok && resp.body && resp.body.getReader) {
         const rd = resp.body.getReader(), dec = new TextDecoder(); let buf = '', raw = '', okDir = false, bad = false, hl = null;
@@ -967,6 +968,7 @@ async function written(wav, on, only){
       }
     } catch(e){ log('written stream: ' + (e.message || e)); if (navigator.onLine === false) { err = 'offline'; break; } }
     // 2. fetched whole
+    if (on && on.dead) return { ok: false, err: 'dropped' };
     if (!on || !txtStream || err === 'no answer') try {
       if (!txtStream) delete schema.propertyOrdering;
       const j = await post(m, body);
@@ -1022,7 +1024,7 @@ function speaker(my){
     u.onstart = () => { started = true; clearTimeout(p.t0); syBad = 0; };
     u.onend = () => end(''); u.onerror = ev => end(/cancel|interrupt/i.test(ev.error || '') ? '' : (ev.error || 'error'));
     const before = sp.chars; sp.chars += p.text.length;
-    p.t0 = setTimeout(() => { if (!started) end('silent'); }, 2500 + before * 110);            // it never began
+    p.t0 = setTimeout(() => { if (!started) end('silent'); }, 1400 + before * 110);            // it never began
     p.tm = setTimeout(() => end(''), 5000 + sp.chars * 130);                                    // (some phones never report the end)
     syHold.push(u); syBusy = true; T.pv = true;
     if (!sp.any) { sp.any = true; T.ms = Math.round(performance.now() - tEnd); log('voice after ' + T.ms + ' ms (phone voice ' + v.name + ')'); setState('speak'); tag(); }
@@ -1036,16 +1038,36 @@ function speaker(my){
   return sp;
 }
 // A WHOLE SENTENCE THE WRITTEN WAY (the normal way): text and voice start while the answer is still being written
-async function writtenTurn(my){
+/* THE HEAD START. People stop talking a moment before they lift the finger (and table mode waits for a silence to be sure). When a third of a
+   second of quiet follows speech, the recording so far is sent already. If nothing more is said, that answer is used: it is then that much
+   ahead, often already written when the finger lifts. If more is said, it is dropped and the whole recording is sent as usual. */
+let SP = null, spQ = 0, spL = 0, spMax = 0, spN = 0;
+function startW(chunks){
+  const W = { ev: [], sink: null, at: performance.now(), snd: sound(tight(chunks)) }, h = k => function(){ if (W.sink) W.sink[k].apply(null, arguments); else W.ev.push([k, [].slice.call(arguments)]); };
+  W.on = { heard: h('heard'), lang: h('lang'), said: h('said'), reset: h('reset') }; W.promise = written(W.snd, W.on); return W;
+}
+function specDrop(){ if (SP) { SP.on.dead = true; if (SP.on.cancel) SP.on.cancel(); SP = null; } }
+function specReset(){ specDrop(); spQ = spL = spMax = spN = 0; }
+function specFeed(u8){
+  if (!noLive() || !store.get('head', true)) return;
+  let m = 0; for (let i = 1; i < u8.length; i += 8) { let a = (u8[i] << 8 | u8[i - 1]); if (a > 32767) a = 65536 - a; if (a > m) m = a; }
+  if (m > spMax) spMax = m; const ms = u8.length / 32;
+  if (m >= Math.max(600, spMax * 0.12)) { spL += ms; spQ = 0; if (SP) { specDrop(); log('head start dropped: more was said'); } }
+  else { spQ += ms; if (spQ >= 320 && spL >= 300 && !SP && spN < 3 && navigator.onLine !== false) { spN++; SP = startW(kept.slice()); log('head start: quiet for ' + Math.round(spQ) + ' ms, the recording so far is sent'); } }
+}
+async function writtenTurn(my, W){
   T.slow = true; T.why = 'checked written way';
   const sp = speaker(my); let side = null;
-  const snd0 = sound(tight(kept));
-  const r = await written(snd0, {
+  if (W) log('HEAD START used: the recording was sent ' + Math.round(performance.now() - W.at) + ' ms ago, ' + W.ev.length + ' parts of the answer already here'); else W = startW(kept);
+  const snd0 = W.snd;
+  W.sink = {
     heard: t => { if (my === turn) { X.heard = t; showHeard(t); } },
     lang: l => { if (my !== turn) return; side = l === theirs ? 'them' : 'me'; T.win = side; sp.set(langOf(other(side)), other(side)); tag(); },
     said: (t, whole) => { if (my !== turn) return; showSaid(t); sp.feed(t, whole); },
     reset: () => { sp.reset(); if (my === turn) words($('said'), ''); }
-  });
+  };
+  W.ev.splice(0).forEach(e => W.sink[e[0]].apply(null, e[1]));
+  const r = await W.promise;
   log('written translation ' + (r.ok ? 'ready' : 'failed: ' + r.err) + ' after ' + Math.round(performance.now() - tEnd) + ' ms');
   if (my !== turn) return;
   if (!r.ok) { sp.reset(); return fail(my, r.err); }
@@ -1159,6 +1181,51 @@ $('report').onclick = () => {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => { $('diag').textContent = txt; });
   else $('diag').textContent = txt;
 };
+/* SHARE (user 2026-12-09: "share icon so i can share instagram or telegram or any other app the voice logs"): the sentence becomes a short
+   video clip: the two texts as lyrics on black, the original recording, then the translation's voice. A video is what every app takes
+   (Instagram takes no bare sound). The clip is made on the phone, in the time it lasts; then the share sheet opens. If the phone asks for
+   a second tap (it only opens the sheet right after a touch), the icon turns blue: tap it again. No video possible: the sound files are shared. */
+const CLIPS = new Map();
+async function shareClip(i, btn, line){
+  const say = t => { if (line) { if (!line._t) line._t = line.textContent; line.textContent = t || line._t; } };
+  const send = async f => { const data = { files: [f], text: i.heard + '\n' + i.out };
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share(data); CLIPS.delete(i.at); btn.classList.remove('rdy'); say(''); return true; } catch(e){ if (e && e.name === 'AbortError') { say(''); return true; } return false; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000); say(''); return true; };
+  if (CLIPS.has(i.at)) { if (!(await send(CLIPS.get(i.at)))) say('Tap share once more'); return; }
+  const mime = window.MediaRecorder && HTMLCanvasElement.prototype.captureStream ? ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => { try { return MediaRecorder.isTypeSupported(m); } catch(e){ return false; } }) : null;
+  if (!mime) return saveSound(i);
+  unlock(); stopSound(); btn.classList.add('busy'); say('Making the clip…');
+  try {
+    const bl = await Promise.all([i.or ? getSound(i, true) : null, i.au ? getSound(i) : null]);
+    const bufs = []; for (const b of bl) bufs.push(b ? await new Promise((ok, no) => b.arrayBuffer().then(ab => ctx.decodeAudioData(ab, ok, no), no)).catch(() => null) : null);
+    if (!bufs[0] && !bufs[1]) throw new Error('no sound');
+    const W = 720, H = 1280, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), F = '-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif';
+    const lay = (text, weight, max, top) => { let fs = max, lines; for (;;) { g.font = weight + ' ' + fs + 'px ' + F; lines = [[]]; let w = 0; const sp = g.measureText(' ').width;
+        for (const word of text.trim().split(/\s+/)) { const ww = g.measureText(word).width; if (w && w + sp + ww > W - 110) { lines.push([]); w = 0; } lines[lines.length - 1].push([word, ww]); w += (w ? sp : 0) + ww; }
+        if (lines.length * fs * 1.22 <= top || fs <= 22) break; fs -= 3; } return { fs, lines, weight, n: text.trim().split(/\s+/).length }; };
+    const A = lay(i.heard || '', '500', 40, 400), B = lay(i.out || '', '700', 64, 520);
+    const d0 = bufs[0] ? bufs[0].duration : 0, d1 = bufs[1] ? bufs[1].duration : 0, gap = d0 && d1 ? .35 : 0, lead = .3, total = lead + d0 + gap + d1 + .7;
+    const block = (L, y0, up, shown, col, dim) => { g.font = L.weight + ' ' + L.fs + 'px ' + F; g.textBaseline = 'top'; const lh = L.fs * 1.22, sp = g.measureText(' ').width; let y = up ? y0 - L.lines.length * lh : y0, k = 0;
+      for (const ln of L.lines) { const tw = ln.reduce((a, w) => a + w[1], 0) + sp * (ln.length - 1); let x = (W - tw) / 2; for (const w of ln) { const a = Math.max(0, Math.min(1, shown - k)); g.fillStyle = col; g.globalAlpha = dim + (1 - dim) * a; g.fillText(w[0], x, y + (1 - a) * 8); x += w[1] + sp; k++; } y += lh; } g.globalAlpha = 1; };
+    const frame = t => { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#000'); gr.addColorStop(.62, '#000'); gr.addColorStop(1, '#0a1630'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      const pa = d0 ? (t - lead) / d0 : 1, pb = d1 ? (t - lead - d0 - gap) / d1 : (t - lead) / .6;
+      block(A, 560, true, pa * A.n * 1.08, '#9a9aa2', d0 ? .22 : 1); block(B, 660, false, pb * B.n * 1.08, '#ffffff', .0);
+      g.font = '600 22px ' + F; g.fillStyle = '#6a6a72'; g.textBaseline = 'middle'; const lab = (LANGS[i.from] ? LANGS[i.from].n : '').toUpperCase() + '   →   ' + (LANGS[i.to] ? LANGS[i.to].n : '').toUpperCase(); try { g.letterSpacing = '2px'; } catch(e){} g.fillText(lab, (W - g.measureText(lab).width) / 2, 608); try { g.letterSpacing = '0px'; } catch(e){} };
+    frame(0);
+    const dest = ctx.createMediaStreamDestination(), vs = cv.captureStream(30), ms = new MediaStream([vs.getVideoTracks()[0], dest.stream.getAudioTracks()[0]]);
+    const rec = new MediaRecorder(ms, { mimeType: mime, videoBitsPerSecond: 3000000, audioBitsPerSecond: 128000 }), got = []; rec.ondataavailable = e => { if (e.data && e.data.size) got.push(e.data); };
+    const done = new Promise((ok, no) => { rec.onstop = ok; rec.onerror = () => no(new Error('recorder')); });
+    rec.start(250); const t0 = ctx.currentTime + .05, P0 = performance.now();
+    const play = (b, at) => { if (!b) return; const n = ctx.createBufferSource(); n.buffer = b; n.connect(dest); n.start(t0 + at); };
+    play(bufs[0], lead); play(bufs[1], lead + d0 + gap);
+    const iv = setInterval(() => { const t = (performance.now() - P0) / 1000; frame(t); say('Making the clip… ' + Math.max(0, Math.ceil(total - t)) + ' s'); if (t >= total) { clearInterval(iv); try { rec.stop(); } catch(e){} } }, 33);
+    await done; clearInterval(iv); vs.getTracks().forEach(t => t.stop());
+    const ext = /mp4/.test(mime) ? 'mp4' : 'webm', d = new Date(i.at), p2 = n => String(n).padStart(2, '0');
+    const f = new File([new Blob(got, { type: mime.split(';')[0] })], 'talk-' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + '.' + ext, { type: mime.split(';')[0] });
+    btn.classList.remove('busy'); log('clip made: ' + Math.round(f.size / 1024) + ' KB ' + mime + ', ' + total.toFixed(1) + ' s');
+    CLIPS.set(i.at, f); if (!(await send(f))) { btn.classList.add('rdy'); say('Clip ready: tap share once more'); }
+  } catch(e){ btn.classList.remove('busy'); say(''); log('clip failed: ' + (e.message || e)); saveSound(i); }
+}
 function drawHist(){
   const l = $('hl'); l.innerHTML = ''; $('hn').style.display = items.length ? 'none' : 'block'; l.style.display = items.length ? 'block' : 'none'; $('clear').style.visibility = items.length ? 'visible' : 'hidden';
   items.slice().reverse().sort((a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0)).forEach(i => { const d = document.createElement('div'); d.className = 'h-row';
@@ -1175,7 +1242,8 @@ function drawHist(){
     if (i.au || i.or) {
       const pl = document.createElement('button'); pl.className = 'x t'; pl.setAttribute('aria-label', 'Play'); pl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>'; pl.onclick = () => playSaved(i, !i.au);
       const dl = document.createElement('button'); dl.className = 'x t'; dl.setAttribute('aria-label', 'Save the voice'); dl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>'; dl.onclick = () => saveSound(i);
-      d.append(pl, dl);
+      const sh = document.createElement('button'); sh.className = 'x t' + (CLIPS.has(i.at) ? ' rdy' : ''); sh.setAttribute('aria-label', 'Share'); sh.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 15V3.500M8 7l4-4 4 4M6 11H5v9.500h14V11h-1"/></svg>'; sh.onclick = () => shareClip(i, sh, c);
+      d.append(pl, dl, sh);
     }
     d.append(x); l.appendChild(d); });
 }
@@ -1188,7 +1256,7 @@ setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
 // a newer version of the page is taken at once when the app is opened or brought back (only while nothing is going on)
-const VER = '33';
+const VER = '35';
 function fresh(){ fetch('v.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER && state === 'idle' && sessionStorage.getItem('talk.tried') !== v) { sessionStorage.setItem('talk.tried', v); location.reload(); } }).catch(() => {}); }
 fresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}

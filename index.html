@@ -47,7 +47,7 @@ header{display:flex;align-items:center;gap:6px;padding:10px 10px}
 #stage.gone .bt,#stage.gone .bl span{opacity:0}
 #heard{color:var(--txt2);font-size:19px;line-height:1.34;font-weight:500}
 #said{font-family:-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif;font-weight:700;letter-spacing:-.015em;line-height:1.16}
-#said span,#heard span{display:inline-block;margin:0 .135em;animation:in .34s cubic-bezier(.2,.7,.2,1) both}
+#said span,#heard span{display:inline-block;margin:0 .135em;animation:in .22s cubic-bezier(.2,.7,.2,1) both}
 @keyframes in{from{opacity:0;transform:translateY(.42em) scale(.96);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
 #said.note{color:var(--txt2);font-weight:500;letter-spacing:0}
 
@@ -194,7 +194,7 @@ header{display:flex;align-items:center;gap:6px;padding:10px 10px}
 </div></div>
 <div class="sheet" id="hs"><div class="box">
   <div class="bar"><button class="l" id="clear">Clear all</button>What was said<button id="hs-done">Done</button></div>
-  <div class="body"><div class="grp" id="hl"></div><div class="none" id="hn">Nothing yet.</div><div class="foot" id="hf">Sound is kept on this phone for 7 days: the translation's voice (▶) and the original recording (tap the grey line). Save sends both. After a week the sound is deleted by itself; the text stays. A star keeps a sentence and its voice for good, at the top of the list, ready to play anywhere, also without internet.</div></div>
+  <div class="body"><div class="grp" id="hl"></div><div class="none" id="hn">Nothing yet.</div><div class="foot" id="hf">The translation's voice is kept on this phone for 7 days (▶ plays it, the arrows save or share it). Your own recording is not kept. After a week the sound is deleted by itself; the text stays. A star keeps a sentence and its voice for good, at the top of the list, ready to play anywhere, also without internet.</div></div>
 </div></div>
 <script>
 'use strict';
@@ -239,8 +239,8 @@ function words(el, text){
   while (el.children.length > w.length) el.lastChild.remove();
   const now = performance.now(), fresh = []; if (!el.children.length) el._at = 0;
   for (let i = 0; i < w.length; i++) { let s = el.children[i]; if (!s) { s = document.createElement('span'); el.appendChild(s); fresh.push(s); } if (s.textContent !== w[i]) s.textContent = w[i]; }
-  if (fresh.length) { const wait = Math.max(0, (el._at || 0) - now), step = Math.max(18, Math.min(el.id === 'said' ? 85 : 55, (1100 - wait) / fresh.length));
-    fresh.forEach((s, k) => { s.style.animationDelay = Math.round(Math.min(1400, wait + k * step)) + 'ms'; }); el._at = now + Math.min(1400, wait + fresh.length * step); }
+  if (fresh.length) { const wait = Math.max(0, (el._at || 0) - now), step = Math.max(10, Math.min(el.id === 'said' ? 45 : 28, (450 - wait) / fresh.length));
+    fresh.forEach((s, k) => { s.style.animationDelay = Math.round(Math.min(600, wait + k * step)) + 'ms'; }); el._at = now + Math.min(600, wait + fresh.length * step); }
   el._t = text;
 }
 // TWO BLOCKS that never move: what was said (top) and the translation (bottom). Each keeps its place and size; long text scrolls inside its own block.
@@ -259,7 +259,7 @@ function tag(){
   let from = langOf(s), to = langOf(other(s));
   if (solo && !T.slow) { const g = langIn($('heard')._t || ''); if (g) { from = g; to = g === mine ? theirs : mine; } else from = to = ''; }   // one live line: the direction is read from the text
   $('l-heard').textContent = from ? LANGS[from].n : ''; $('l-said').textContent = to ? LANGS[to].n : '';
-  $('dir').textContent = fixed ? 'corrected · tap to hear' : T.ms ? (T.ms / 1000).toFixed(1) + ' s' : '';
+  $('dir').textContent = fixed ? 'corrected · tap to hear' : T.ms ? (T.ms / 1000).toFixed(1) + ' s' + (T.slow ? (T.pv ? ' · phone voice' : ' · Gemini voice') : '') : '';
 }
 function setState(s){ state = s; $('hold').className = s === 'idle' ? (table ? 'table' : '') : s; $('hint').textContent = table ? (s === 'idle' ? 'Table mode: just talk. Tap to stop.' : s === 'listen' ? 'Listening…' : ' ') : 'Hold and speak'; }
 function drawLangs(){
@@ -404,13 +404,18 @@ function makeFir(){            // keeps only what 16 kHz can carry, so sharp sou
 function unlock(){
   if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; ctx = new C(); }
   if (ctx.state !== 'running') ctx.resume();
-  if (SY && !syOpen) { syOpen = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; SY.speak(u); } catch(e){} }     // (the phone lets a page speak only after a touch)
+  prime();
 }
 /* THE PHONE'S OWN VOICE: it speaks the moment the words are written, nothing is fetched. One fixed voice per language, remembered. */
 const SY = window.speechSynthesis || null;
-let syOpen = false, syBusy = false, syBad = 0, syAll = [], syHold = [];
+let syBusy = false, syBad = 0, syAll = [], syHold = [];
 function syLoad(){ try { syAll = SY ? SY.getVoices() : []; } catch(e){ syAll = []; } }
 if (SY) { syLoad(); try { SY.addEventListener('voiceschanged', syLoad); } catch(e){ SY.onvoiceschanged = syLoad; } }
+// The phone lets a page speak only when the first speaking was started by a touch, and on the iPhone that means the moment a finger LIFTS
+// (a finger going down does not count). So a silent word is spoken at every lift and tap until a real sentence has been heard to start.
+let sySure = false;
+function prime(){ if (!SY || sySure || syBusy) return; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.rate = 2; SY.speak(u); } catch(e){} }
+document.addEventListener('touchend', prime, true); document.addEventListener('click', prime, true);
 function phoneVoice(lang){
   if (!SY || syBad >= 2) return null; if (!syAll.length) syLoad();
   const c = syAll.filter(v => (v.lang || '').replace('_', '-').toLowerCase().split('-')[0] === lang && !/Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Kathy|Ralph|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley/i.test(v.name));
@@ -639,7 +644,7 @@ function playSaved(i, orig){
   getSound(i, orig).then(b => { if (!b) return; if (listAudio) { listAudio.pause(); } listAudio = new Audio(URL.createObjectURL(b)); listAudio.play().catch(() => {}); });
 }
 function saveSound(i){                                    // both files: the translation's voice and the original recording
-  Promise.all([i.au ? getSound(i) : null, i.or ? getSound(i, true) : null]).then(bl => {
+  Promise.all([i.au ? getSound(i) : null, i.or && i.way === 'listen' ? getSound(i, true) : null]).then(bl => {
     const t = new Date(i.at), p2 = n => String(n).padStart(2, '0'), words = i.out.replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).slice(0, 5).join('-').slice(0, 40) || 'voice';
     const base = 'talk-' + t.getFullYear() + p2(t.getMonth() + 1) + p2(t.getDate()) + '-' + p2(t.getHours()) + p2(t.getMinutes()) + p2(t.getSeconds()) + '-';
     const files = []; if (bl[0]) files.push(new File([bl[0]], base + words + '.wav', { type: 'audio/wav' })); if (bl[1]) files.push(new File([bl[1]], base + 'original.wav', { type: 'audio/wav' }));
@@ -760,7 +765,7 @@ function finish(){
   const s = T.win; if (s) { const o = T[s].said.trim(), h = X.heard || (T[s].heard || T[other(s)].heard).trim();
     const snd = capt && capt.bytes > 2000 ? capt : null; capt = null;
     if (o || snd) { const it = { from: langOf(s), to: langOf(other(s)), heard: h, out: o || '(voice only)', at: Date.now(), ms: T.ms, way: T.slow ? 'slow' : 'live', why: T.why };
-      addItem(it); keepOrig(it, kept); X.item = it; if (snd) keepSound(it, snd);
+      addItem(it); X.item = it;      /* (the list keeps the translation's voice only, not your own recording: user 2026-12-09) */ if (snd) keepSound(it, snd);
       else if (T.pv && o) voiceBytes(o, it.to, other(s)).then(v => { if (v && !it.fix) { keepSound(it, v); if ($('hs').style.display === 'flex') drawHist(); } });        // (spoken by the phone's voice: the voice for the list is fetched quietly afterwards)
       // what the voice really said, written down in full
       if (snd && fullText() && !T.slow) { const x = X; exact(wavB(snd.parts, snd.bytes, snd.hz)).then(t => { if (!t) return; x.said = t; applyX(x); }); } } }
@@ -1021,7 +1026,7 @@ function speaker(my){
     const end = bad => { if (p.ended) return; p.ended = true; clearTimeout(p.tm); clearTimeout(p.t0);
       if (bad && !p.dead && my === turn && !started) { syBad++; log('the phone\'s voice did not speak (' + bad + '): Gemini\'s voice takes over'); sp.pv = null; try { SY.cancel(); } catch(e){} sp.pieces.slice(sp.pieces.indexOf(p) + 1).forEach(q => { if (!q.done && !q.ended) { q.ended = true; clearTimeout(q.tm); clearTimeout(q.t0); voice(q); } }); return voice(p); }
       p.done = true; if (!p.dead) pump(); };
-    u.onstart = () => { started = true; clearTimeout(p.t0); syBad = 0; };
+    u.onstart = () => { started = true; sySure = true; clearTimeout(p.t0); syBad = 0; };
     u.onend = () => end(''); u.onerror = ev => end(/cancel|interrupt/i.test(ev.error || '') ? '' : (ev.error || 'error'));
     const before = sp.chars; sp.chars += p.text.length;
     p.t0 = setTimeout(() => { if (!started) end('silent'); }, 1400 + before * 110);            // it never began
@@ -1044,9 +1049,9 @@ function speaker(my){
 let SP = null, spQ = 0, spL = 0, spMax = 0, spN = 0;
 function startW(chunks){
   const W = { ev: [], sink: null, at: performance.now(), snd: sound(tight(chunks)) }, h = k => function(){ if (W.sink) W.sink[k].apply(null, arguments); else W.ev.push([k, [].slice.call(arguments)]); };
-  W.on = { heard: h('heard'), lang: h('lang'), said: h('said'), reset: h('reset') }; W.promise = written(W.snd, W.on); return W;
+  W.on = { heard: function(t){ if (!W.sink && SP === W && rec) { stageTurn = turn; showHeard(t); } h('heard').apply(null, arguments); }, lang: h('lang'), said: h('said'), reset: h('reset') }; W.promise = written(W.snd, W.on); return W;
 }
-function specDrop(){ if (SP) { SP.on.dead = true; if (SP.on.cancel) SP.on.cancel(); SP = null; } }
+function specDrop(){ if (SP) { if (rec) words($('heard'), ''); SP.on.dead = true; if (SP.on.cancel) SP.on.cancel(); SP = null; } }
 function specReset(){ specDrop(); spQ = spL = spMax = spN = 0; }
 function specFeed(u8){
   if (!noLive() || !store.get('head', true)) return;
@@ -1196,7 +1201,7 @@ async function shareClip(i, btn, line){
   if (!mime) return saveSound(i);
   unlock(); stopSound(); btn.classList.add('busy'); say('Making the clip…');
   try {
-    const bl = await Promise.all([i.or ? getSound(i, true) : null, i.au ? getSound(i) : null]);
+    const bl = await Promise.all([null, i.au ? getSound(i) : i.or && i.way === 'listen' ? getSound(i, true) : null]);        // (the clip carries the translation's voice)
     const bufs = []; for (const b of bl) bufs.push(b ? await new Promise((ok, no) => b.arrayBuffer().then(ab => ctx.decodeAudioData(ab, ok, no), no)).catch(() => null) : null);
     if (!bufs[0] && !bufs[1]) throw new Error('no sound');
     const W = 720, H = 1280, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), F = '-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif';
@@ -1231,7 +1236,8 @@ function drawHist(){
   items.slice().reverse().sort((a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0)).forEach(i => { const d = document.createElement('div'); d.className = 'h-row';
     const m = document.createElement('div'); m.className = 'm';
     const a = document.createElement('div'); a.className = 'a'; a.textContent = i.heard; const b = document.createElement('div'); b.className = 'b'; b.textContent = i.out;
-    if (i.or) { a.classList.add('p'); a.onclick = () => playSaved(i, true); } if (i.au) b.onclick = () => playSaved(i);
+    const orig = i.or && i.way === 'listen';       // (only listen mode keeps the recording: there it is other people talking)
+    if (orig) { a.classList.add('p'); a.onclick = () => playSaved(i, true); } if (i.au) b.onclick = () => playSaved(i);
     const c = document.createElement('div'); c.className = 'c'; c.textContent = (new Date(i.at).toDateString() === new Date().toDateString() ? '' : new Date(i.at).toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ') + new Date(i.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (i.ms ? ' · ' + (i.ms / 1000).toFixed(1) + ' s' + (i.way === 'slow' ? ' · slow way: ' + (i.why || '?') : '') : '') + (i.fix ? ' · corrected' : '');
     const x = document.createElement('button'); x.className = 'x'; x.setAttribute('aria-label', 'Delete'); x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/></svg>';
     x.onclick = () => { d.classList.add('out'); setTimeout(() => { items = items.filter(z => z !== i); store.set('items', items); if (i.au) dropSound(i.at); drawHist(); }, 190); };
@@ -1239,7 +1245,7 @@ function drawHist(){
     const st = document.createElement('button'); st.className = 'x s' + (i.star ? ' on' : ''); st.setAttribute('aria-label', 'Keep'); st.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/></svg>';
     st.onclick = () => { if (i.star) delete i.star; else i.star = 1; store.set('items', items); trimSound(); drawHist(); };
     d.append(st);
-    if (i.au || i.or) {
+    if (i.au || orig) {
       const pl = document.createElement('button'); pl.className = 'x t'; pl.setAttribute('aria-label', 'Play'); pl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>'; pl.onclick = () => playSaved(i, !i.au);
       const dl = document.createElement('button'); dl.className = 'x t'; dl.setAttribute('aria-label', 'Save the voice'); dl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>'; dl.onclick = () => saveSound(i);
       const sh = document.createElement('button'); sh.className = 'x t' + (CLIPS.has(i.at) ? ' rdy' : ''); sh.setAttribute('aria-label', 'Share'); sh.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 15V3.500M8 7l4-4 4 4M6 11H5v9.500h14V11h-1"/></svg>'; sh.onclick = () => shareClip(i, sh, c);
@@ -1256,7 +1262,7 @@ setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
 // a newer version of the page is taken at once when the app is opened or brought back (only while nothing is going on)
-const VER = '35';
+const VER = '36';
 function fresh(){ fetch('v.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER && state === 'idle' && sessionStorage.getItem('talk.tried') !== v) { sessionStorage.setItem('talk.tried', v); location.reload(); } }).catch(() => {}); }
 fresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}

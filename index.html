@@ -923,7 +923,7 @@ async function written(wav, on, only){
   const todo = only ? [only] : order.slice();
   while (todo.length) { const m = todo.shift();
     const cfg = { temperature: 0.1, maxOutputTokens: 6000, responseMimeType: 'application/json', responseSchema: schema };
-    if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: lt ? 'low' : think };        // (Lithuanian gets the thinking: its endings and cases need it)
+    if (m === 'gemini-3.6-flash') cfg.thinkingConfig = { thinkingLevel: lt && store.get('ltthink', false) ? 'low' : think };
     const body = { safetySettings: safety, systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts }], generationConfig: cfg };
     // 1. read while it is written
     if (on && txtStream) try {
@@ -981,14 +981,17 @@ function speaker(my){
   sp.reset = () => { sp.pieces.forEach(p => { p.dead = true; }); sp.pieces = []; sp.idx = 0; sp.cut = 0; sp.whole = false; sp.chars = 0; if (sp.any) { stopSound(); sp.any = false; } };
   sp.feed = (text, whole) => {
     if (my !== turn) return;
+    // Gemini's voice needs time in proportion to the length of what it says, so the FIRST piece is kept short (up to the first comma, or
+    // to the first "and / but / that" of a long sentence): it is heard soonest, and the rest is being made meanwhile, several pieces at once.
     for (;;) {
       const rest = text.slice(sp.cut); let n = -1;
-      if (whole) n = rest.length;
-      else { const min = sp.pv ? 10 : sp.pieces.length ? 70 : 18, re = sp.pv || (!sp.pieces.length && sp.lang !== 'lt') ? /[.!?…,;:]["»”)]?\s/g : /[.!?…]["»”)]?\s/g;    // (the phone's voice starts at the first comma already)
-        let m; while ((m = re.exec(rest))) { if (m.index + 1 >= min) { n = m.index + m[0].length; break; } } }
+      const first = !sp.pieces.length, min = sp.pv ? 10 : first ? 12 : 40, re = sp.pv || first ? /[.!?…,;:]["»”)]?\s/g : /[.!?…]["»”)]?\s/g;
+      let m; while ((m = re.exec(rest))) { if (m.index + 1 >= min) { n = m.index + m[0].length; break; } }
+      if (n <= 0 && first && !sp.pv && rest.length >= 48) { const c = /\s(?=(?:ir|bet|kad|nes|arba|tačiau|kai|kur|and|but|because|that|when|which|et|mais|que|parce|quand|und|aber|y|pero|e|ma)\s)/gi; while ((m = c.exec(rest))) { if (m.index >= 22 && rest.length - m.index >= 14) { n = m.index + 1; break; } } }
+      if (whole && (n <= 0 || rest.length - n < 14)) n = rest.length;                       // (the end of the text: all that is left)
       if (n <= 0) break;
       const t = rest.slice(0, n).trim(); sp.cut += n; if (t) { const p = { text: t, chunks: [], played: 0, done: false, dead: false }; sp.pieces.push(p); if (sp.pv) say(p); else voice(p); }
-      if (whole) break;
+      if (sp.cut >= text.length) break;
     }
     if (whole) { sp.whole = true; pump(); }
   };
@@ -1177,7 +1180,7 @@ setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
 // a newer version of the page is taken at once when the app is opened or brought back (only while nothing is going on)
-const VER = '30';
+const VER = '31';
 function fresh(){ fetch('v.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER && state === 'idle' && sessionStorage.getItem('talk.tried') !== v) { sessionStorage.setItem('talk.tried', v); location.reload(); } }).catch(() => {}); }
 fresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}

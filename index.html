@@ -47,6 +47,8 @@ header{display:flex;align-items:center;gap:6px;padding:10px 10px}
 #said.note{color:var(--txt2);font-weight:500;letter-spacing:0}
 
 #pad{flex:none;height:270px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+/* a wide, low screen (the phone on its side, the car screen): the texts on the left, the button on the right */
+@media (orientation:landscape) and (max-height:560px){body{display:grid!important;grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto minmax(0,1fr)}header{grid-column:1/3;padding:6px 10px}#stage{grid-column:1;grid-row:2;padding-bottom:10px}#pad{grid-column:2;grid-row:2;height:auto}}
 
 #hold{width:156px;height:156px;border-radius:50%;border:0;position:relative;display:flex;align-items:center;justify-content:center;flex:none;touch-action:none;transition:background-color .15s,box-shadow .2s;
   background:linear-gradient(180deg,#3d9bff 0%,#0a6fe8 100%);box-shadow:0 0 0 12px rgba(10,132,255,.12),0 18px 40px rgba(10,132,255,.35),inset 0 1px 0 rgba(255,255,255,.35)}
@@ -1170,7 +1172,7 @@ setInterval(warm, 60000); setInterval(trimSound, 3600000);
 
 drawLangs(); trimSound();
 // a newer version of the page is taken at once when the app is opened or brought back (only while nothing is going on)
-const VER = '27';
+const VER = '28';
 function fresh(){ fetch('v.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER && state === 'idle' && sessionStorage.getItem('talk.tried') !== v) { sessionStorage.setItem('talk.tried', v); location.reload(); } }).catch(() => {}); }
 fresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
